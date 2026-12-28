@@ -1,0 +1,6 @@
+<body><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><script type=module>
+import {buildRoute,R,SEGS,at} from './src/route.js';import {layout,buildTerrain,T,hAt} from './src/terrain.js';import {Bike,autopilot} from './src/physics.js';
+buildRoute();layout();await buildTerrain(async()=>{});
+window.run=(fn,max=240)=>{const b=new Bike(),log=[],o={};let t=0,n=0,maxAir=0,mw=0,cmin=1,cmax=-1,pmin=9,pmax=-9;while(t<max&&!b.crashed&&!b.done){b.step(1/60,fn(b,t));t+=1/60;maxAir=Math.max(maxAir,b.air);mw=Math.max(mw,b.wobble);cmin=Math.min(cmin,b.f.c);cmax=Math.max(cmax,b.f.c);pmin=Math.min(pmin,b.pitch);pmax=Math.max(pmax,b.pitch);if(n++%150==0)log.push([t.toFixed(1),SEGS[at(R.seg,b.s)|0]?.name||'',b.s|0,(b.speed*3.6)|0,'l'+(b.l||0).toFixed(1),'w'+b.wobble.toFixed(2),'ld'+b.load.toFixed(2),'c'+b.f.c.toFixed(2),'p'+b.pitch.toFixed(2),'r'+b.roll.toFixed(2)].join(' '))}
+ return {t:t.toFixed(1),why:b.why,done:b.done,s:b.s|0,top:(b.top*3.6)|0,maxAir:maxAir.toFixed(2),mw:mw.toFixed(2),c:[cmin.toFixed(2),cmax.toFixed(2)],pitch:[pmin.toFixed(2),pmax.toFixed(2)],log}};window.autopilot=autopilot;window.ready=1;
+</script>
