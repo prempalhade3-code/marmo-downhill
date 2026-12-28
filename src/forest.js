@@ -5,7 +5,7 @@ import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
 import {clamp,lerp,smooth,rng,noise2,noise3,fbm2} from './util.js';
 import {R,DS,at,pointAt,query,treadY,SEGS,stepIndex} from './route.js';
 import {T,hAt,grad,dAt,wetAt} from './terrain.js';
-import {U,patch} from './gfx.js';
+import {U,patch,variant} from './gfx.js';
 import {viewBlocked,GATES} from './ground.js';
 const V3=THREE.Vector3,TAU=6.28318;
 const BUMP='vec3 bmp(vec3 N,float h,float k){vec3 a=dFdx(vWP),b=dFdy(vWP);vec3 r1=cross(b,N),r2=cross(N,a);float d=dot(a,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(d)*N-g*k);}';
@@ -56,7 +56,7 @@ export function props(){const out={},V=(x,y,z)=>new V3(x,y,z);
  out.bone=mergeGeometries([tube([V(-.17,.02,0),V(-.13,.02,0),V(0,.028,.01),V(.13,.02,0),V(.17,.02,0)],[.026,.015,.012,.015,.025],7,bone),paint(ell(.022,.02,.02,6,5).translate(-.175,.022,.016),bone),paint(ell(.022,.02,.02,6,5).translate(.175,.022,-.014),bone)]);
  out.feather=(()=>{const P=[],I=[],C=[];for(let j=0;j<=5;j++){const t=j/5,w=.017*Math.sin(Math.PI*(t*.85+.1));for(const e of[-1,1]){P.push((t-.5)*.2,.008+.02*t*t,e*w);const b=j%2?.55:1;C.push(.42*b,.40*b,.36*b)}if(j<5){const q=j*2;I.push(q,q+1,q+2,q+1,q+3,q+2)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();return g})();
  return out}
-export function buildForest(scene,{TG,leafMat,put,rockMat,G}){
+export function buildForest(scene,{TG,leafMat,put,rockMat,G}){const vineFar=variant(leafMat,'D',420),ivyFar=variant(leafMat,'D',480);
  const r=rng(2024),bark=barkMat(),barks=[bark,barkMat([.92,.96,.90],.82),barkMat([1.35,.86,.62],0),barkMat([.72,.74,.70],.25)],pr=props();
  const propMat=patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),{key:'prop',fp:'uniform sampler2D uWea;',color:'{float m=smoothstep(.55,.8,texture2D(uWea,vWP.xz*.6+vWP.y*.4).b*.8+vWN.y*.18);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.095,.018),m*.55*step(vWN.y,2.));}'});
  const litM=patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,side:THREE.DoubleSide}),{key:'lit'}),pulp=patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.22,side:THREE.DoubleSide,envMapIntensity:1.2}),{key:'pulp'});
@@ -94,7 +94,7 @@ export function buildForest(scene,{TG,leafMat,put,rockMat,G}){
   for(let i=0;i<(o.s!=null?8:3);i++){const l=limbs[q()*limbs.length|0],j=1+(q()*6|0);fernAt(l.P[j].clone().add(new V3(0,l.rr[j]*.8,0)),.5+q()*.55)}
   // creeper climbing the trunk
   if(q()<.7)for(let i=0;i<44;i++){const y=1+q()*q()*top*.8,p=atY(y),a=o.a+vr(1.5)+Math.sin(y*.5+sd0)*.7,rr=R0*(1-.6*Math.pow(y/top,.85))*1.10+.10+(y<3?.35*R0*Math.exp(-y/1.5):0),w=.55+q()*.95,b=.55+q()*.40,d=new V3(Math.cos(a),.12,Math.sin(a)),c=p.clone().addScaledVector(d,rr);const og=p.clone();og.rad=1;Vn.card(5,c.add(new V3(0,-w*.8,0)),new V3(-Math.sin(a),vr(.15),Math.cos(a)).multiplyScalar(w),new V3(vr(.15),w*1.6,vr(.15)),og,[tc[0]*b,tc[1]*b,tc[2]*b],.12)}
-  const wm=new THREE.Mesh(W.geo(),barks[o.bk??(q()*4|0)]),lm=new THREE.Mesh(L.geo(),leafMat),vm=new THREE.Mesh(Vn.geo(),leafMat);for(const m of[wm,lm,vm]){m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;m.geometry.computeBoundingSphere();scene.add(m)}
+  const wm=new THREE.Mesh(W.geo(),barks[o.bk??(q()*4|0)]),lm=new THREE.Mesh(L.geo(),leafMat),vm=new THREE.Mesh(Vn.geo(),vineFar);for(const m of[wm,lm,vm]){m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;m.geometry.computeBoundingSphere();scene.add(m)}
   const g={x,z,h0,R0,wm,lm,vm,H,over,big,limbs,s:o.s,sd:o.sd,atY:y=>atY(y-h0),c:new V3(x,h0+H*.5,z),fruit:q()<.72?q()*3|0:-1};giants.push(g);shade(x,z,H*.42,.75);for(const p of over)shade(p[0],p[1],6.5,.75);
   // ferns and mushrooms gather between the roots
   for(let i=0;i<16;i++){const a=q()*TAU,d=R0*(1.7+q()*2.6),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(dAt(X,Z)<.3)continue;put(q()<.62?'fern':q()<.55?'taro':'shroom',X,hAt(X,Z)-.04,Z,.6+q()*.7,q()*TAU,[.7+q()*.3,.85+q()*.3,.6])}return g};
@@ -140,11 +140,12 @@ export function buildForest(scene,{TG,leafMat,put,rockMat,G}){
    const rk=(t,y,f,sz)=>put('rock'+(r()*3|0),X+tx*t+nx*f,Y+y,Z+tz*t+nz*f,sz*k,r()*TAU,null,r()*.6);rk(-1.75,.35,.15,1.15);rk(1.8,.25,.1,1.25);rk(-1.35,1.45,-.1,.95);rk(1.3,1.55,-.15,1.0);rk(0,2.15,-.1,1.35);rk(-.6,2.5,-.8,1.5);rk(1.1,2.4,-.9,1.4);rk(-2.7,.1,-.2,1);rk(2.8,.2,-.3,1.1);rk(-.9,-.1,1.5,.35);rk(1.2,-.1,1.3,.3);
    for(let i=0;i<13;i++){const t=(r()-.5)*4.2,y=1.7+r()*1.2,p=[X+tx*t+nx*.75,Y+y,Z+tz*t+nz*.75];put(r()<.65?'fern':'bush',p[0],p[1],p[2],.4+r()*.4,r()*TAU,[.65,.95,.5])}break}}
  // ---------- ivy over the masonry ----------
- const ivy=[];let iv=null,ivS=0;const flush=()=>{if(iv&&iv.k){const m=new THREE.Mesh(iv.geo(),leafMat);m.receiveShadow=true;m.castShadow=true;m.matrixAutoUpdate=false;m.geometry.computeBoundingSphere();scene.add(m);ivy.push({m,c:m.geometry.boundingSphere.center,r:m.geometry.boundingSphere.radius})}iv=new TG()};
+ const ivy=[];let iv=null,ivS=0;const flush=()=>{if(iv&&iv.k){const m=new THREE.Mesh(iv.geo(),ivyFar);m.receiveShadow=true;m.castShadow=true;m.matrixAutoUpdate=false;m.geometry.computeBoundingSphere();scene.add(m);ivy.push({m,c:m.geometry.boundingSphere.center,r:m.geometry.boundingSphere.radius})}iv=new TG()};
  const drape=(s,sd,l,y0,len,w,inw=1)=>{const h=at(R.h,s),tx=Math.cos(h),tz=Math.sin(h),ox=-Math.sin(h)*sd*inw,oz=Math.cos(h)*sd*inw,p=pointAt(s,sd*l),b=.62+r()*.45,c=[.80*b,1.0*b,.62*b],n=3,k=iv.k;for(let j=0;j<=n;j++){const t=j/n,bu=.05+.10*Math.sin(t*3)+r()*.05;for(const g of[-1,1])iv.v({x:p[0]+tx*g*w/2+ox*bu,y:y0-len*t-at(R.sl,s)*g*w/2,z:p[2]+tz*g*w/2+oz*bu},{x:ox*.7,y:.6,z:oz*.7},[.75+.25*(g<0?.03:.97),.5+.5*lerp(.985,.02,t)],c,.04+.3*t)}for(let j=0;j<n;j++){const q=k+j*2;iv.i.push(q,q+2,q+1,q+1,q+2,q+3)}};
  flush();for(let s=4;s<R.L-4;s+=.62){if(s-ivS>70){flush();ivS=s}const kd=SEGS[R.seg[Math.round(s/DS)]].kind;for(const sd of[-1,1]){if(kd==='pillar'&&sd<0)continue;const m=noise2(s*.045,sd*3+1)+.45*noise2(s*.17,sd*5+8)+(kd==='land'?.05:.10);if(m<.02||r()>.35+m*1.4)continue;const w=at(R.hw,s),i=Math.min(R.N-1,Math.round(s/DS)),t=(sd<0?R.railL:R.railR)[i],y=at(R.y,s)+.13,rt=t===1?1:t===2?.66:.09,p=pointAt(s,sd*(w+1)),room=y-hAt(p[0],p[2]);const len=Math.min(room+rt,(.8+r()*r()*(kd==='land'?2.2:6.5))*(1+m));if(len>.4)drape(s,sd,w+.42,y+rt,len,.8+r()*.7);if(t&&r()<.45)drape(s+.3,sd,w-.02,y+rt+.02,Math.min(rt*.95,.35+r()*.6),.6+r()*.5,-1)}}
  // curtains on the gateways, always well above head height
  for(const s of[27,SEGS.find(x=>x.name==='High viaduct').s0+4,SEGS.find(x=>x.name==='The plunge').s0+14,SEGS.find(x=>x.name==='Lake terrace').s0-3]){const w=at(R.hw,s)+1.6,H=s>800&&s<1400?8.7:7.9;for(let i=0;i<46;i++){const l=(r()*2-1)*(w+.6),S=s+(r()<.5?-2.05:2.05),y=at(R.y,s)+.13+H+r()*1.6,low=Math.abs(l)>w-1.1?.6:3.9,len=Math.min(y-at(R.y,s)-low,.7+r()*r()*(Math.abs(l)>w-1.1?7:3));drape(S,1,l,y,len,.7+r()*.6,0)}}
  flush();
- const update=cam=>{for(const g of giants){const d=g.c.distanceTo(cam);g.wm.castShadow=g.lm.castShadow=d<66;g.vm.visible=d<130;g.vm.castShadow=d<34}for(const i of ivy){const d=i.c.distanceTo(cam)-i.r;i.m.visible=d<240;i.m.castShadow=d<8}};
- return{update,giants,caves,lit,span,barks}}
+ const update=cam=>{for(const g of giants)g.wm.castShadow=g.lm.castShadow=g.c.distanceToSquared(cam)<9e3};
+ const register=st=>{for(const g of giants)if(g.vm.geometry.attributes.position.count)st.add(g.vm,420,d=>{g.vm.castShadow=d<60});for(const i of ivy)st.add(i.m,480,d=>{i.m.castShadow=d<50})};
+ return{update,register,giants,caves,lit,span,barks}}
