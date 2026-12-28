@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {clamp,lerp,smooth,damp,noise2} from './util.js';
 import {buildRoute,R,at,pointAt,treadY,query,SEGS} from './route.js';
-import {T,layout,buildTerrain,hAt,shAt,SUN,inPillar} from './terrain.js';
+import {T,layout,buildTerrain,hAt,shAt,SUN,inPillar,wetAt} from './terrain.js';
 import {U,bakeTextures,makeLM,buildSky,Post,sunV,patch} from './gfx.js';
 import {terrainMat,marbleMat,buildTerrainMesh,buildPillars,buildStairs,buildWater} from './world.js';
 import {buildVeg} from './veg.js';
@@ -17,10 +17,10 @@ async function boot(){const tm0=performance.now(),mark={};const mk=n=>mark[n]=Ma
  const canvas=$('c');let r;try{r=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}catch(e){$('load').innerHTML='<p>This game needs WebGL 2. Turn on hardware acceleration in your browser, then reload.</p>';return}
  r.toneMapping=THREE.NoToneMapping;r.outputColorSpace=THREE.LinearSRGBColorSpace;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.info.autoReset=false;
  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,1,.12,9000),post=new Post(r);
- stage(0,.02);await tick(1);buildRoute();layout();stage(.02,.3);await buildTerrain(tick);mk('terrain');stage(.3,.4);bakeTextures(r);await tick(.6);const tm=terrainMat(),mm=marbleMat();const veg=buildVeg(r,scene,tm);await tick(1);
- mk('veg');makeLM();stage(.4,.62);await buildSky(r,scene,tick);mk('sky');stage(.62,.8);scene.add(buildTerrainMesh(tm));await tick(.3);scene.add(buildPillars(tm));await tick(.5);const stairs=buildStairs(mm);scene.add(stairs);await tick(.9);const water=buildWater(scene);stage(.8,.95);await tick(0);
+ stage(0,.02);await tick(1);buildRoute();$('ns').textContent=R.edges.length.toLocaleString('en');$('nd').textContent=Math.round(R.edges.length*.13);layout();stage(.02,.3);await buildTerrain(tick);mk('terrain');stage(.3,.4);bakeTextures(r);await tick(.6);const tm=terrainMat(),mm=marbleMat();const veg=buildVeg(r,scene,tm);await tick(1);
+ mk('veg');makeLM();stage(.4,.62);await buildSky(r,scene,tick);mk('sky');stage(.62,.8);const land=buildTerrainMesh(tm);scene.add(land);await tick(.3);scene.add(buildPillars(tm));await tick(.5);const stairs=buildStairs(mm);scene.add(stairs);await tick(.9);const water=buildWater(scene);stage(.8,.95);await tick(0);
  mk('world');const bm=buildBike();scene.add(bm.root);await tick(.4);const rider=buildRider(scene);await tick(1);
- mk('rider');const sun=new THREE.DirectionalLight(new THREE.Color(1,.865,.68),6.4);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const SH=27;Object.assign(sun.shadow.camera,{left:-SH,right:SH,top:SH,bottom:-SH,near:1,far:190});sun.shadow.bias=-.0001;sun.shadow.normalBias=.026;sun.shadow.radius=1.6;scene.add(sun,sun.target);
+ mk('rider');const sun=new THREE.DirectionalLight(new THREE.Color(1,.865,.68),6.4);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const SH=27;Object.assign(sun.shadow.camera,{left:-SH,right:SH,top:SH,bottom:-SH,near:1,far:190});sun.shadow.bias=-.0001;sun.shadow.normalBias=.026;sun.shadow.radius=1.6;scene.add(sun,sun.target);post.sun=sun;
  // ---------- particles: marble dust, stone chips, spray
  const PN=260,pp=new Float32Array(PN*4),pc=new Float32Array(PN*4),pd=[...Array(PN)].map(()=>({t:1,l:1}));let pi=0;const pg=new THREE.InstancedBufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));pg.setIndex([0,1,2,0,2,3]);const a0=new THREE.InstancedBufferAttribute(pp,4),a1=new THREE.InstancedBufferAttribute(pc,4);a0.usage=a1.usage=THREE.DynamicDrawUsage;pg.setAttribute('ip',a0);pg.setAttribute('ic',a1);pg.instanceCount=PN;
  const pm=new THREE.Mesh(pg,new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uRock:U.uRock},vertexShader:'attribute vec4 ip,ic;varying vec2 q;varying vec4 c;void main(){q=position.xy;c=ic;vec4 v=viewMatrix*vec4(ip.xyz,1.);v.xy+=q*ip.w;gl_Position=projectionMatrix*v;}',fragmentShader:'varying vec2 q;varying vec4 c;uniform sampler2D uRock;void main(){float r=length(q);float s=c.a>1.?step(r,.8):(1.-smoothstep(.1,1.,r))*smoothstep(.1,.8,texture2D(uRock,q*.13+c.r*3.).a+.2-r*.3);gl_FragColor=vec4(c.rgb,min(c.a,1.)*s);}'}));pm.frustumCulled=false;pm.renderOrder=6;scene.add(pm);
@@ -46,6 +46,9 @@ async function boot(){const tm0=performance.now(),mark={};const mk=n=>mark[n]=Ma
    for(const[t,v]of b.ev){snd.event(t,v);if(t==='crash')continue;if(t==='thud'&&v>.18){tmp.set(b.x,b.y-.42,b.z);dust(tmp,5+v*8|0,.6+v);chips(tmp,v*16|0,.6+v)}if(t==='scrape'&&v>.1){tmp.set(b.x,b.y,b.z);dust(tmp,4,.6);chips(tmp,v*18|0,1)}}b.ev.length=0;
    if(b.skid>.45&&b.speed>5&&Math.random()<dt*30)dust(tmp.set(b.x-Math.cos(b.yaw)*.6,b.y-.42,b.z-Math.sin(b.yaw)*.6),1,.7);if(b.rough>.3&&b.speed>3&&Math.random()<dt*24)dust(tmp.set(b.x-Math.cos(b.yaw)*.6,b.y-.42,b.z-Math.sin(b.yaw)*.6),1,1,[.34,.28,.18]);
    if(b.speed>13&&b.air===0&&Math.random()<dt*b.speed*.35)dust(tmp.set(b.x-Math.cos(b.yaw)*.65,b.y-.43,b.z-Math.sin(b.yaw)*.65),1,.28);
+   // shallow water sheets off the tyres; dry leaves lift in the wake
+   {const we=wetAt(b.s),on=b.air===0&&b.off<.3;if(on&&we>.35&&b.speed>3){let n=dt*b.speed*4*we;while(Math.random()<n--){const w=Math.random()<.5?.62:-.45,sd=Math.random()<.5?-1:1,c=Math.cos(b.yaw),s=Math.sin(b.yaw),k=.6+b.speed*.09;puff(V(b.x+c*w,b.y-.42,b.z+s*w),V(b.vx*.45-s*sd*k*(.4+Math.random()),.7+Math.random()*k,b.vz*.45+c*sd*k*(.4+Math.random())),.012+Math.random()*.028,[.80,.88,.90],.5,.35+Math.random()*.3,.12,-7)}}snd.wet=on?we*smooth(1,9,b.speed):0;
+    const cq=T.canopy[clamp(Math.round((b.z+T.S/2)/2),0,T.n-1)*T.n+clamp(Math.round((b.x+T.S/2)/2),0,T.n-1)];if(on&&b.speed>6&&Math.random()<dt*b.speed*.5*(.15+cq)){const h=Math.random();puff(V(b.x-Math.cos(b.yaw)*.7,b.y-.40,b.z-Math.sin(b.yaw)*.7),V(b.vx*.35+(Math.random()-.5)*2,1+Math.random()*1.8,b.vz*.35+(Math.random()-.5)*2),.022+Math.random()*.02,h<.5?[.34,.19,.07]:h<.8?[.42,.30,.09]:[.14,.24,.05],2,1.1,0,-3.2)}}
    if(b.done){doneT+=dt;if(doneT>1.6&&document.body.dataset.mode!=='done'){$('dt').textContent=fmt(b.t);$('dv').textContent=Math.round(b.top*3.6)+' km/h';ui('done')}}
    placeBike();bm.pose(b);rider.pose(b,bm,dt,time);
    if(b.crashed){crash=new Crash(b,rider,bm,b.why);mode='crash';$('why').textContent=b.why;$('cs').textContent=`${Math.round(b.speed*3.6)} km/h, ${Math.round(R.top-at(R.y,b.s))} m down`;tmp.set(b.x,b.y-.3,b.z);dust(tmp,12,1.4);chips(tmp,16,1.3)}}
@@ -69,9 +72,10 @@ async function boot(){const tm0=performance.now(),mark={};const mk=n=>mark[n]=Ma
   U.uSpd.value=damp(U.uSpd.value,clamp(v/26,.06,1.25),4,dt);airL.set(-b.vx,-b.vy*.5,-b.vz);if(airL.length()>.5)airL.normalize();const he=rider.J.head.elements;U.uAir.value.set(airL.x*he[0]+airL.y*he[1]+airL.z*he[2],airL.x*he[4]+airL.y*he[5]+airL.z*he[6],airL.x*he[8]+airL.y*he[9]+airL.z*he[10]);
   // ---------- shadows follow the rider, snapped to texels
   const fo=mode==='title'?tl.copy(camL):mode==='crash'?tl.copy(crash.p[crash.P].x):tl.set(b.x,b.y,b.z).addScaledVector(fwdS,14);const lx=V().crossVectors(V(0,1,0),sunV).normalize(),ly=V().crossVectors(sunV,lx),tx=2*SH/2048;const u=Math.round(fo.dot(lx)/tx)*tx,w=Math.round(fo.dot(ly)/tx)*tx,q=fo.dot(sunV);sun.target.position.set(0,0,0).addScaledVector(lx,u).addScaledVector(ly,w).addScaledVector(sunV,q);sun.position.copy(sun.target.position).addScaledVector(sunV,95);sun.target.updateMatrixWorld();
-  parts(dt);stairs.userData.update(cam.position);veg.update(cam.position);
+  parts(dt);land.userData.update(cam.position);stairs.userData.update(cam.position);veg.update(cam.position);
   const n=T.n,ci=clamp(Math.round((cam.position.z+T.S/2)/2),0,n-1)*n+clamp(Math.round((cam.position.x+T.S/2)/2),0,n-1);snd.frame(dt,b,nearFall(),mode==='ride',T.canopy[ci]);
   hudT-=dt;if(hudT<0){hudT=.08;$('sp').textContent=Math.round(v*3.6);$('mk').style.transform=`translateY(${clamp(b.s/R.L)*100}%)`;$('wob').style.opacity=smooth(.3,.9,b.wobble)}
+  {const sh=1-smooth(shAt(cam.position.x,cam.position.z)-8,shAt(cam.position.x,cam.position.z)+6,cam.position.y),dk=mode==='title'?0:Math.max(T.canopy[ci],sh*.6),f=post.fin.uniforms.ev;f.value=damp(f.value,1+.6*dk,dt>0?1.3:99,dt);if(post.evSnap){f.value=1+.6*dk;post.evSnap=0}}
   if(draw){r.info.reset();post.render(scene,cam,mode==='ride'?smooth(14,40,v):0,time)}}
  const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
  // ---------- resolution governor
@@ -84,9 +88,9 @@ async function boot(){const tm0=performance.now(),mark={};const mk=n=>mark[n]=Ma
  $('go').onclick=ride;$('a1').onclick=ride;$('a2').onclick=ride;$('mute').onclick=e=>{e.target.textContent=snd.mute()?'Sound off':'Sound on';e.target.blur()};
  const tc=e=>{if(mode!=='ride')return;e.preventDefault();const t=e.touches;touch=t.length?{x:(t[0].clientX/innerWidth-.5)*2,brake:t.length>1}:null};for(const k of['touchstart','touchmove','touchend'])canvas.addEventListener(k,tc,{passive:false});
  // ---------- go
- const M0=(p,l)=>{cam.position.copy(p);cam.lookAt(l);cam.updateMatrixWorld();stairs.userData.update(cam.position);veg.update(cam.position,true);post.render(scene,cam,0,1)};
+ const M0=(p,l)=>{cam.position.copy(p);cam.lookAt(l);cam.updateMatrixWorld();land.userData.update(cam.position);stairs.userData.update(cam.position);veg.update(cam.position,true);post.render(scene,cam,0,1)};
  b.reset();for(let i=0;i<30;i++)b.step(1/60,{pedal:0,brake:1,steer:0,tuck:0,hop:false});b.t=0;b.ev.length=0;stage(.95,1);await tick(0);veg.update(cam.position,true);frame(.016,input());r.getContext().finish();camP.set(0,0,0);chase(camP,camL,1);fwdS.set(Math.cos(b.yaw),0,Math.sin(b.yaw));M0(camP,camL);await tick(.8);frame(.016,input());r.getContext().finish();mk('compile');await tick(1);ui('title');
  let lt=performance.now(),auto=/[?&]auto/.test(location.search);const loop=t=>{requestAnimationFrame(loop);const ms=t-lt;lt=t;if(window.MARMO.manual)return;if(paused){return}frame(clamp(ms/1000,.001,.05),auto?autopilot(b):input());govern(ms)};requestAnimationFrame(loop);
- window.MARMO={mark,b,cam,scene,rider,bm,post,r,R,T,veg,water,frame,autopilot:()=>autopilot(b),ride,setQ:x=>{q=x;size()},get q(){return q},get mode(){return mode},get crash(){return crash},manual:false,noSwoop:()=>{swoop=0;snapCam()},at:(p,l,f=60)=>{cam.position.set(...p);cam.lookAt(...l);cam.fov=f;cam.updateProjectionMatrix();cam.updateMatrixWorld();stairs.userData.update(cam.position);veg.update(cam.position,true);r.info.reset();post.render(scene,cam,0,1)}};
+ window.MARMO={mark,b,cam,scene,rider,bm,post,r,R,T,veg,water,frame,autopilot:()=>autopilot(b),ride,setQ:x=>{q=x;size()},get q(){return q},get mode(){return mode},get crash(){return crash},manual:false,noSwoop:()=>{swoop=0;post.evSnap=1;snapCam()},at:(p,l,f=60)=>{cam.position.set(...p);cam.lookAt(...l);cam.fov=f;cam.updateProjectionMatrix();cam.updateMatrixWorld();land.userData.update(cam.position);stairs.userData.update(cam.position);veg.update(cam.position,true);r.info.reset();post.render(scene,cam,0,1)}};
 }
 boot();
