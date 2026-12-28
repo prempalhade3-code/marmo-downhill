@@ -17,3 +17,6 @@ export function noise3(x,y,z){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor
 export function fbm2(x,y,o=5){let a=.5,s=0;for(let i=0;i<o;i++){s+=a*noise2(x,y);const t=x*1.62-y*1.18+7.3;y=x*1.18+y*1.62+3.1;x=t;a*=.5}return s}
 export function ridge2(x,y,o=5){let a=.5,s=0,p=1;for(let i=0;i<o;i++){let n=1-Math.abs(noise2(x,y))*1.7;n=n<0?0:n*n;s+=a*n*p;p=clamp(n*1.4);const t=x*1.6-y*1.2+5.7;y=x*1.2+y*1.6+1.9;x=t;a*=.5}return s}
 export function fbm3(x,y,z,o=4){let a=.5,s=0;for(let i=0;i<o;i++){s+=a*noise3(x,y,z);x=x*2.03+1.7;y=y*2.03+9.2;z=z*2.03+4.4;a*=.5}return s}
+
+// how many of a list sorted by falling range are still in range at distance d
+export const prefix=(f,d)=>{let a=0,b=f.length;while(a<b){const m=a+b>>1;if(f[m]>d)a=m+1;else b=m}return a};
