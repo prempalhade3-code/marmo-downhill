@@ -21,7 +21,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin-top:34px;font
 #line{position:absolute;right:clamp(20px,4vw,56px);top:clamp(24px,6vh,60px);height:22vh;width:1px;background:#ffffff70}#mk{position:absolute;inset:0}#mk i{position:absolute;top:-3px;left:-3px;width:7px;height:7px;border-radius:50%;background:#fff}
 #wob{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 130px 10px #2a0d0499}
 #mute{position:fixed;left:clamp(16px,2.4vw,32px);top:clamp(14px,2.6vh,28px);background:none;color:#fff;font-size:13px;padding:10px 0;min-height:44px;opacity:.0;text-shadow:0 1px 8px #0008;transition:opacity .3s}[data-mode=ride] #mute,[data-mode=title] #mute{opacity:.8}#mute:hover{background:none;opacity:1}
-#crash,#done{background:linear-gradient(0deg,#0b1413c8,#0b141300 62%)}#done{background:linear-gradient(0deg,#0b1413a0,#0b141300 46%)}#crash>div,#done>div{position:absolute;left:0;right:0;bottom:clamp(36px,10vh,110px);text-align:center}h2{font-size:clamp(38px,5.4vw,68px);line-height:1.05}#crash p,#done p{margin:12px 0 26px;opacity:.9}
+#crash,#done{background:linear-gradient(0deg,#0b1413c8,#0b141300 62%)}#done{background:linear-gradient(60deg,#0b1413b8,#0b141300 48%);transition-duration:2.4s}body #done>div{left:clamp(24px,7vw,110px);right:auto;max-width:min(400px,84vw);text-align:left;bottom:clamp(28px,8vh,84px)}body #done h2{font-size:clamp(32px,3.6vw,50px)}body #done p{margin:8px 0 18px}#crash>div,#done>div{position:absolute;left:0;right:0;bottom:clamp(36px,10vh,110px);text-align:center}h2{font-size:clamp(38px,5.4vw,68px);line-height:1.05}#crash p,#done p{margin:12px 0 26px;opacity:.9}
 #pz{position:fixed;inset:0;display:none;place-content:center;background:#0b141380;font-size:20px}.paused #pz{display:grid}
 @media(max-height:620px){#title p{margin:12px 0 18px}dl{margin-top:20px;font-size:13px}#title h1{font-size:72px}#title>div{bottom:24px}}
 .tc{display:none}@media(hover:none) and (pointer:coarse){.kb{display:none}.tc{display:grid}}</style>
@@ -32,7 +32,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin-top:34px;font
 <dl class="kb"><dt>W / S</dt><dd>Pedal / brake</dd><dt>A / D</dt><dd>Steer and lean</dd><dt>Shift</dt><dd>Tuck for speed</dd><dt>Space</dt><dd>Hold and release to hop</dd><dt>R / C</dt><dd>Restart / camera</dd></dl>
 <dl class="tc"><dt>Hold</dt><dd>Pedal, steer left or right of centre</dd><dt>Two fingers</dt><dd>Brake</dd></dl></div></div>
 <div class="v" id="crash"><div><h2 id="why"></h2><p id="cs"></p><button id="a1">Ride again</button></div></div>
-<div class="v" id="done"><div><h2>The lake</h2><p><span id="dt"></span>, top speed <span id="dv"></span></p><button id="a2">Ride again</button></div></div>
+<div class="v" id="done"><div><h2>You reached the lake</h2><p><span id="ds"></span> steps in <span id="dt"></span>, top speed <span id="dv"></span>. <span id="db"></span></p><button id="a2">Ride again</button></div></div>
 <button id="mute">Sound on</button><div id="pz">Paused. Press P to continue</div>
 <div class="v" id="load"><h1>Marmo</h1><div><i id="bar"></i></div></div>
 <script type="module" src="./src/main.js"></script></body></html>
