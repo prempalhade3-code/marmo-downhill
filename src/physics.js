@@ -83,7 +83,7 @@ export class Bike{
   if(Math.abs(this.roll)>1.18)return this.crash('Washed out');
   this.collide(h,p,cx,cz,rx,rz);
   this.speed=Math.hypot(this.vx,this.vy*(contact?1:.6),this.vz);if(!contact)this.speed=Math.hypot(this.vx,this.vz);this.top=Math.max(this.top,this.speed);this.shake=damp(this.shake,0,7,h);
-  if(p&&onD){this.s=p.s;this.l=p.l;this.off=0;if(p.s>R.L-34)this.done=true}else this.off+=h;
+  if(p&&onD){this.s=p.s;this.l=p.l;this.off=0;if(p.s>R.L-34)this.done=true}else{this.off+=h;if(this.off>2.5&&this.speed<2&&!this.crashed)this.crash('Left the stairs')}
   if(this.off>.05){const ys=at(R.y,this.s);if(this.y<ys-9||(contact&&this.off>.35&&(Math.hypot(gx,gz)>1.05||sm>19)))this.crash(this.y<ys-9?'Over the edge':'Left the stairs');if(this.off>.35&&!contact){this.rr+=Math.sign(this.roll||.1)*2.2*h}}
   if(this.y<WR-.2)this.crash('Into the lake');
   // drivetrain: gears keep cadence human; freewheels when coasting
