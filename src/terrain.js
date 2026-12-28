@@ -13,6 +13,7 @@ export function layout(){
  T.peaks=[{x:a[0],z:a[1],h:R.top+92,r:215,k:1.25,seed:1},pk(-10,-215,330,135,2),pk(560,-150,470,190,3),pk(480,360,400,190,4),pk(-420,-30,500,190,5),pk(130,-520,430,190,6),pk(-330,470,380,180,7),pk(520,-520,360,160,8)];
  const pl=(dx,dz,r,y1,seed)=>({x:X+dx,z:Z+dz,r,y1,y0:-10,seed});
  T.pillars=[T.needle,pl(-125,-75,17,335,4),pl(-175,-20,13,280,5),pl(-150,40,20,372,6),pl(330,-110,16,215,8),pl(365,-60,12,160,9),pl(60,-330,18,300,10),pl(270,-260,15,235,11)];
+ for(const p of T.pillars)if(!p.route){p.y1*=.80;let D=1e9;for(let i=0;i<R.N;i+=2)D=Math.min(D,Math.hypot(R.x[i]-p.x,R.z[i]-p.z)-R.hw[i]);p.fl=clamp((D-7)/(p.r*1.32)-1,.15,1.5)}
 }
 function natural(x,z){
  const wx=x+fbm2(x*.004+9,z*.004,3)*90,wz=z+fbm2(x*.004,z*.004+31,3)*90;
@@ -65,9 +66,9 @@ export const grad=(x,z,e=1.5)=>[(hAt(x+e,z)-hAt(x-e,z))/(2*e),(hAt(x,z+e)-hAt(x,
 export function pillarR(p,a,y){ // radius of a rock needle at angle a, height y
  const c=Math.cos(a),s=Math.sin(a),sd=p.seed*13.7,t=clamp((y-p.y0)/(p.y1-p.y0));
  let r=p.r+fbm3(c*1.6+sd,y*.03,s*1.6,4)*p.r*.34;r-=Math.pow(Math.abs(noise3(c*3.1+sd,y*.012,s*3.1)),.6)*p.r*.16;
- r+=(noise2(y*.16+sd,c*.8)*.8+noise2(y*.5,s+sd)*.35);r*=1+.35*Math.pow(1-t,3);r*=1-.92*Math.pow(smooth(.9,1.02,t),1.6)-.14*smooth(.5,.95,t)*(p.route?0:1);
+ r+=(noise2(y*.16+sd,c*.8)*.8+noise2(y*.5,s+sd)*.35);r*=1+(p.route?.35:p.fl||1.1)*Math.pow(1-t,p.route?3:1.7);r*=1-.92*Math.pow(smooth(.9,1.02,t),1.6)-.14*smooth(.5,.95,t)*(p.route?0:1);
  return r}
-export const inPillar=(x,y,z)=>{for(const p of T.pillars){const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);if(d<p.r*1.8&&y<p.y1){const r=pillarW(p,Math.atan2(dz,dx),y);if(d<r)return{p,d,r,nx:dx/(d||1),nz:dz/(d||1)}}}return null};
+export const inPillar=(x,y,z)=>{for(const p of T.pillars){const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);if(d<p.r*(p.route?1.8:3.4)&&y<p.y1){const r=pillarW(p,Math.atan2(dz,dx),y);if(d<r)return{p,d,r,nx:dx/(d||1),nz:dz/(d||1)}}}return null};
 export function pillarW(p,a,y){let r=pillarR(p,a,y);if(p.route){const j0=p._lv||(p._lv=levels(p));for(const L of j0){const q=L(a);if(q===null)continue;const dy=y-q;if(dy>-1.5&&dy<9)r=lerp(r,Math.min(r,26.9),Math.min(1,smooth(9,5,dy)));if(dy<=-1.5&&dy>-6)r=lerp(r,Math.max(r,27.2),smooth(-6,-2.5,dy))}}return r}
 function levels(p){const s=SEGS.find(s=>s.kind==='pillar'),i0=Math.round(s.s0/DS),i1=Math.round(s.s1/DS),turn=[];let last=null,acc=0,cur=[];const out=[];
  for(let i=i0;i<i1;i++){const a=Math.atan2(R.z[i]-p.z,R.x[i]-p.x);cur.push([a,R.y[i]]);if(last!==null){let d=a-last;if(d>Math.PI)d-=6.283185;if(d<-Math.PI)d+=6.283185;acc+=Math.abs(d);if(acc>6.2){out.push(cur);cur=[];acc=0}}last=a}out.push(cur);
