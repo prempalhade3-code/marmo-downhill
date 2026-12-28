@@ -36,7 +36,8 @@ export function buildGround(){const r=rng(5150),kind=s=>SEGS[R.seg[Math.min(R.N-
  return GR}
 // Openings in the forest: wedges kept clear of anything that would stand in front of a view worth having.
 export const SIGHT=[];
-export const viewBlocked=(x,z,top,pad=2.5)=>{for(const v of SIGHT){const dx=x-v.x,dz=z-v.z,a=dx*v.cx+dz*v.cz;if(a<-pad||a>v.len+pad)continue;const b=Math.abs(-dx*v.cz+dz*v.cx);if(b>v.w0+Math.max(0,a)*v.tan+pad)continue;const d=Math.max(1,Math.hypot(dx,dz));if(top-v.y>d*v.el)return true}return false};
+// ground: a tree on a hillside that already rises above the sight line hides nothing, so the hill keeps its forest
+export const viewBlocked=(x,z,top,pad=2.5,ground=-1e9)=>{for(const v of SIGHT){const dx=x-v.x,dz=z-v.z,a=dx*v.cx+dz*v.cz;if(a<-pad||a>v.len+pad)continue;const b=Math.abs(-dx*v.cz+dz*v.cx);if(b>v.w0+Math.max(0,a)*v.tan+pad)continue;const d=Math.max(1,Math.hypot(dx,dz));if(top-v.y>d*v.el&&!(v.el>-.3&&d>7&&ground-v.y>d*v.el-6))return true}return false};
 const wedge=(p,q,w0,w1,el)=>{const dx=q[0]-p[0],dz=q[1]-p[2],L=Math.hypot(dx,dz);SIGHT.push({x:p[0],y:p[1]+1.6,z:p[2],cx:dx/L,cz:dz/L,len:L,w0,tan:(w1-w0)/L,el})};
 export const VIEWS=[];
 export function buildViews(){const kind=s=>SEGS[R.seg[Math.min(R.N-1,Math.round(s/DS))]].kind;
@@ -44,5 +45,5 @@ export function buildViews(){const kind=s=>SEGS[R.seg[Math.min(R.N-1,Math.round(
  const H=T.hero;if(H){const sd=H.side,w=H.hw,f=pointAt(H.s+1,sd*(w+15)),g=pointAt(H.s+1,sd*(w+4));for(let s=H.s-52;s<H.s+16;s+=6){const p=pointAt(s,sd*w*.4);wedge(p,[f[0],f[2]],3.5,9,-.6);wedge(p,[g[0],g[2]],2,7,-.6)}
   const e=pointAt(H.s+H.len,-sd*(at(R.hw,H.s+H.len)+6));wedge(pointAt(H.s+H.len-16,0),[e[0],e[2]],3,7,-.8)}
  const c=[];for(let s=40;s<R.L-70;s+=8){if(kind(s)!=='land')continue;const p=pointAt(s,0),h=p[3];for(let a=-36;a<=36;a+=6){const A=h+a/57.3,cx=Math.cos(A),cz=Math.sin(A);let e=-9;for(let d=16;d<700;d+=10){const X=p[0]+cx*d,Z=p[2]+cz*d;if(Math.abs(X)>712||Math.abs(Z)>712)break;e=Math.max(e,(hAt(X,Z)-p[1]-2)/d)}if(e<.17)c.push([e+Math.abs(a)*.0022+(Math.abs(a)<7?.03:0),s,A,e])}}
- c.sort((a,b)=>a[0]-b[0]);for(const[,s,A,e]of c){if(VIEWS.length>=15)break;if(VIEWS.some(v=>Math.abs(v.s-s)<52))continue;VIEWS.push({s,A,e});for(const d of[-12,-4,4,12]){const p=pointAt(clamp(s+d,1,R.L-1),0);SIGHT.push({x:p[0],y:p[1]+2,z:p[2],cx:Math.cos(A),cz:Math.sin(A),len:240,w0:5,tan:.20,el:Math.max(-.02,Math.min(e,.1))})}}
+ c.sort((a,b)=>a[0]-b[0]);for(const[,s,A,e]of c){if(VIEWS.length>=15)break;if(VIEWS.some(v=>Math.abs(v.s-s)<52))continue;VIEWS.push({s,A,e});for(const d of[-12,-4,4,12]){const p=pointAt(clamp(s+d,1,R.L-1),0);SIGHT.push({x:p[0],y:p[1]+2,z:p[2],cx:Math.cos(A),cz:Math.sin(A),len:240,w0:4,tan:.14,el:Math.max(-.02,Math.min(e,.1))})}}
  return VIEWS}
