@@ -1,0 +1,11 @@
+<body style="margin:0;background:#fff"><canvas id=c width=1100 height=1100></canvas><pre id=o></pre><script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><script type=module>
+import {buildRoute,R,SEGS,DS} from './src/route.js';import {layout,buildTerrain,T,hAt} from './src/terrain.js';
+buildRoute();layout();const t0=performance.now();await buildTerrain(async()=>{});const t1=performance.now();
+const g=c.getContext('2d'),W=1100,k=W/T.S,im=g.createImageData(W,W);for(let j=0;j<W;j++)for(let i=0;i<W;i++){const x=i/k-T.S/2,z=j/k-T.S/2,h=hAt(x,z),d=hAt(x+2,z+2)-h;const v=Math.max(0,Math.min(255,120+d*30)),q=(j*W+i)*4;im.data[q]=v*.4+h*.3;im.data[q+1]=v*.8;im.data[q+2]=h<0?255:v*.4;im.data[q+3]=255}g.putImageData(im,0,0);
+for(let i=0;i<R.N;i++){g.fillStyle=`hsl(${R.y[i]*.7},90%,50%)`;g.fillRect((R.x[i]+T.S/2)*k-2,(R.z[i]+T.S/2)*k-2,4,4)}
+g.fillStyle='#000';g.font='14px sans-serif';SEGS.forEach(s=>{const i=Math.round(s.s0/DS);if(s.name)g.fillText(s.name+' '+R.y[i].toFixed(0),(R.x[i]+T.S/2)*k+8,(R.z[i]+T.S/2)*k)});
+T.pillars.forEach(p=>{g.beginPath();g.arc((p.x+T.S/2)*k,(p.z+T.S/2)*k,p.r*k,0,7);g.fillStyle='#f0f8';g.fill()});
+// clearance between different levels
+let bad=[];for(let i=0;i<R.N;i+=6)for(let j=i+120;j<R.N;j+=6){const d=Math.hypot(R.x[i]-R.x[j],R.z[i]-R.z[j]);if(d<R.hw[i]+R.hw[j]+1&&Math.abs(R.y[i]-R.y[j])<9)bad.push([i*DS,j*DS,d|0,(R.y[i]-R.y[j])|0])}
+window.info={cross:T.cross.map(c=>[c.s,c.side,c.len]),kmax:Math.max(...R.k.map(Math.abs)).toFixed(3),L:R.L,top:R.top,steps:R.edges.length,b:R.bounds.map(v=>v|0),ms:t1-t0|0,bad:bad.slice(0,4),nbad:bad.length,maxH:T.H.reduce((a,b)=>Math.max(a,b))};o.textContent=JSON.stringify(info);
+</script>
