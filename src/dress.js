@@ -1,5 +1,6 @@
 // Scenery for everything ground.js scatters: rock, gravel, mud, timber and broken masonry, all sitting on the real treads.
 import * as THREE from 'three';
+import {sectors} from './woods.js';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
 import {clamp,lerp,smooth,rng,noise2,noise3} from './util.js';
 import {R,DS,RISER,at,pointAt,treadY,stepIndex} from './route.js';
@@ -42,5 +43,5 @@ export function dress(scene,{put,G,rockMat,marble}){const r=rng(808),q=new THREE
  // drifts of soil caught in the inner edge, all the way down
  for(let s=6;s<R.L-60;s+=14+r()*22){const sd=r()<.5?-1:1,w=at(R.hw,s),a=2+r()*4,b=.5+r()*.8;S.lay(s-a,s+a,sd*(w-b*1.2),sd*w,6,(x,l)=>[Math.hypot((x-s)/a,(l-sd*w)/b)*.9+.3*noise2(x*1.3,l*2),.5],.005)}
  const mm=patch(new THREE.MeshStandardMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,side:THREE.DoubleSide}),{key:'mud',vp:'attribute vec2 aD;varying vec2 vD;varying vec2 vU;',vb:'vD=aD;vU=uv;',fp:'varying vec2 vD,vU;uniform sampler2D uRock,uRockN,uWea;float wm;',color:`float n=texture2D(uRock,vWP.xz*.55).a,n2=texture2D(uWea,vWP.xz*1.3).a;float a=smoothstep(1.02,.62,vD.x+(n-.5)*.7);wm=step(.75,vD.y);float tr=smoothstep(.05,.0,abs(abs(vU.x-floor(vU.x/1.7+.5)*1.7)-.12-.05*sin(vU.y*.7)))*wm;vec3 mud=mix(vec3(.040,.026,.015),vec3(.105,.070,.040),n*.6+n2*.4)*(1.-.35*tr);vec3 dst=mix(vec3(.34,.32,.27),vec3(.50,.47,.40),n);vec3 soil=mix(vec3(.055,.040,.024),vec3(.13,.095,.055),n2);diffuseColor=vec4(vD.y>.75?mud:vD.y>.25?soil:dst,a*(vD.y>.75?.96:vD.y>.25?.80:.42*smoothstep(.3,.7,n2)));`,rough:'roughnessFactor=mix(.95,mix(.18,.55,n2),wm);',normal:'{vec2 q=(texture2D(uRockN,vWP.xz*.9).xy-.5)*mix(.5,1.3,wm);normal=normalize(normal+mat3(viewMatrix)*vec3(q.x,0.,q.y));}'});
- const me=new THREE.Mesh(S.geo(2),mm);me.receiveShadow=true;me.frustumCulled=false;me.renderOrder=.9;scene.add(me);
+ const me=new THREE.Mesh(S.geo(2),mm);me.receiveShadow=true;me.renderOrder=.9;sectors(scene,me,90);
 }
