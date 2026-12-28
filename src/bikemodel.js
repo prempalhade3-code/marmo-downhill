@@ -1,0 +1,82 @@
+// Downhill bike. Design space: x forward, y up (0 = ground at sag), z right. Chassis datum y=.44.
+import * as THREE from 'three';
+import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
+import {cone,ell,cap,bx,field,mesh} from './sdf.js';
+import {patch} from './gfx.js';
+import {clamp,smooth} from './util.js';
+const V=(x,y,z=0)=>new THREE.Vector3(x,y,z);
+export const WR=.365,FA=V(.64,.365),RA=V(-.62,.365),BB=V(-.14,.335),PIV=V(-.095,.43),HEAD=V(.357,.845),AX=V(-.438,.899).normalize(),DATUM=.44,CR=.17;
+export function buildBike(){
+ const std=(c,r,m,o={})=>patch(new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o}));
+ const paint=patch(new THREE.MeshPhysicalMaterial({color:0xb8330c,roughness:.34,metalness:.55,clearcoat:1,clearcoatRoughness:.06,envMapIntensity:1.3}),{key:'paint',vp:'varying vec3 vB;',vb:'vB=position;',fp:'varying vec3 vB;',color:'float bd=smoothstep(.002,-.002,abs(dot(vB.xy-vec2(.12,.6),vec2(.66,.75))-.012)-.016)*step(.018,abs(vB.z));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.82,.72),bd*step(vB.y,.74)*step(.47,vB.y));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012),smoothstep(.43,.36,vB.y+vB.x*.25));'});
+ const black=std(0x0c0d0f,.38,.6),alu=std(0xb9bcc0,.24,1),steel=std(0x8b8f94,.3,1),rubber=std(0x0d0d0e,.88,0),side=std(0x17171a,.7,0),gold=std(0xc08a3a,.16,1),red=std(0xa8280c,.3,.8),grip=std(0x131316,.95,0);
+ const mat4=new THREE.Matrix4();
+ const cyl=(a,b,r0,r1=r0,sd=16)=>{const d=b.clone().sub(a),g=new THREE.CylinderGeometry(r1,r0,d.length(),sd);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0,1,0),d.clone().normalize()));g.translate(...a.clone().add(b).multiplyScalar(.5).toArray());return g};
+ const box=(c,w,h,d,rz=0)=>new THREE.BoxGeometry(w,h,d).rotateZ(rz).translate(c.x,c.y,c.z);
+ const tube=(pts,r,n=24)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n,r,7);
+ const add=(p,m,...g)=>{const q=g.map(x=>{x=x.index?x.toNonIndexed():x;for(const k of Object.keys(x.attributes))if(!['position','normal','uv'].includes(k))x.deleteAttribute(k);if(!x.attributes.uv)x.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(x.attributes.position.count*2),2));return x});const me=new THREE.Mesh(q.length>1?mergeGeometries(q):q[0],m);me.castShadow=me.receiveShadow=true;p.add(me);return me};
+ const root=new THREE.Group(),ch=new THREE.Group();root.add(ch);root.matrixAutoUpdate=false;
+ // moulded front triangle
+ const a=v=>[v.x,v.y,v.z],hb=[.379,.80,0],ht=[.336,.888,0];
+ const fr=field([cap(hb,ht,.036,.034,.02),cone([.355,.79,0],[-.085,.40,0],.040,.046,.05,{sz:.86}),cone([.335,.855,0],[-.19,.70,0],.031,.022,.05,{sz:1.05}),cone([-.13,.39,0],[-.215,.735,0],.036,.024,.05),cone([.06,.775,0],[-.205,.735,0],.012,.013,.03),cap([-.14,.335,-.042],[-.14,.335,.042],.031,.031,.03),ell([-.10,.43,0],[.055,.05,.042],.03),cone([.0,.52,0],[.06,.585,0],.026,.02,.04),bx([.31,.77,0],[.045,.035,.012],.01,.05)]);
+ add(ch,paint,mesh(fr,[-.27,.28,-.09],[.43,.93,.09],.0062));
+ add(ch,black,cyl(V(-.212,.73),V(-.262,.875),.0155),cyl(V(-.205,.715),V(-.214,.745),.028),box(V(-.262,.878),.05,.02,.035,-.1),box(V(.17,.635),.13,.018,.05,.72)); // seatpost, collar, protector
+ const sd=mesh(field([cone([-.40,.915,-.045],[-.40,.915,.045],.030,.030,.05),cone([-.36,.912,0],[-.12,.905,0],.045,.017,.06,{sz:1}),ell([-.27,.905,0],[.15,.022,.05],.04)],(d,x,y,z)=>Math.max(d,.885-y+Math.abs(z)*.1)),[-.48,.86,-.11],[-.06,.97,.11],.006);add(ch,side,sd);
+ add(ch,alu,cyl(V(-.37,.888,-.02),V(-.18,.885,-.02),.0035,.0035,8),cyl(V(-.37,.888,.02),V(-.18,.885,.02),.0035,.0035,8));
+ // bolts / bearings / headset / cables
+ const bolt=(x,y,r=.011,w=.05)=>cyl(V(x,y,-w),V(x,y,w),r,r,12);add(ch,alu,bolt(PIV.x,PIV.y,.017,.05),bolt(.03,.56,.009,.032),bolt(-.165,.60,.012,.045),cyl(V(...hb).addScaledVector(AX,-.012),V(...hb),.04,.04,24),cyl(V(...ht),V(...ht).addScaledVector(AX,.012),.038,.038,24));
+ add(ch,black,tube([V(.40,.93,.05),V(.42,.86,.05),V(.33,.76,.035),V(.10,.55,.04),V(-.05,.40,.045)],.0032),tube([V(.40,.93,-.05),V(.43,.85,-.05),V(.33,.75,-.035),V(.10,.54,-.04),V(-.05,.41,-.045)],.0032));
+ // rear end
+ const sw=new THREE.Group();sw.position.copy(PIV);ch.add(sw);const sg=new THREE.Group();sg.position.copy(PIV).negate();sw.add(sg);
+ const arm=[];for(const z of[-1,1]){arm.push(cone([PIV.x,PIV.y,z*.032],[-.22,.415,z*.052],.021,.018,.03),cone([-.22,.415,z*.052],[RA.x+.015,RA.y,z*.074],.018,.015,.02),cone([RA.x+.01,RA.y+.01,z*.072],[-.215,.62,z*.046],.013,.013,.025),ell([RA.x,RA.y,z*.074],[.032,.03,.012],.02),cone([-.215,.62,z*.046],[-.215,.62,0],.012,.012,.02))}
+ add(sg,paint,mesh(field(arm),[-.69,.30,-.105],[-.04,.68,.105],.006));add(sg,black,cyl(V(RA.x,RA.y,-.085),V(RA.x,RA.y,.085),.009));
+ const rk=new THREE.Group();rk.position.set(-.165,.60,0);ch.add(rk);add(rk,alu,...[-1,1].map(z=>mesh(field([cone([0,0,z*.04],[-.05,.02,z*.046],.013,.012,.02),cone([0,0,z*.04],[.055,.035,z*.024],.013,.010,.02)]),[-.08,-.03,z*.04-.03],[.09,.07,z*.04+.03],.005)));
+ // coil shock
+ const shA=V(.03,.56),shock=new THREE.Group();ch.add(shock);add(shock,black,cyl(V(0,0),V(0,.09),.019));add(shock,gold,cyl(V(0,.05),V(0,.17),.0065));const coil=(()=>{const p=[];for(let i=0;i<=120;i++){const t=i/120;p.push(V(Math.cos(t*44)*.0275,t,Math.sin(t*44)*.0275))}return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p),260,.0045,6)})();const cm=add(shock,red,coil);
+ // wheels
+ const wheel=front=>{const g=new THREE.Group(),k=[];const R=WR-.012;
+  const tp=[];for(let i=0;i<=16;i++){const t=(i/16-.5)*Math.PI*1.5;tp.push(new THREE.Vector2(R-.029+Math.cos(t)*.029,Math.sin(t)*.031))}add(g,side,new THREE.LatheGeometry(tp,96).rotateX(Math.PI/2));
+  const N=66;for(let i=0;i<N;i++){const an=i/N*6.2832;for(const[z,w,h,l,o,tl]of[[-.0085,.0125,.010,.017,0,0],[.0085,.0125,.010,.017,.5,0],[-.0245,.012,.011,.019,.25,.62],[.0245,.012,.011,.019,.75,-.62]]){const q=an+o/N*6.2832;k.push(new THREE.BoxGeometry(l,h,w).translate(0,.002,0).rotateX(-tl).translate(0,R+(tl?-.008:.001),z).rotateZ(q))}}add(g,rubber,...k);
+  add(g,black,new THREE.LatheGeometry([[.300,-.0145],[.320,-.0165],[.324,-.0145],[.318,-.012],[.312,0],[.318,.012],[.324,.0145],[.320,.0165],[.300,.0145],[.289,.006],[.289,-.006],[.300,-.0145]].map(p=>new THREE.Vector2(...p)),96).rotateX(Math.PI/2));
+  add(g,black,new THREE.LatheGeometry([[0,-.05],[.012,-.05],[.014,-.04],[.029,-.036],[.029,-.031],[.017,-.026],[.016,.026],[.029,.031],[.029,.036],[.014,.04],[.012,.05],[0,.05]].map(p=>new THREE.Vector2(...p)),28).rotateX(Math.PI/2));
+  const sp=[],ni=[];for(let i=0;i<32;i++){const s=i%2?1:-1,h=(i>>1)/16*6.2832+(s>0?.1:0),c=(i>>1)%2?.36:-.36,A=V(Math.cos(h+c*1.6)*.026,Math.sin(h+c*1.6)*.026,s*.033),r=h+c*.12,B=V(Math.cos(r)*.291,Math.sin(r)*.291,s*.003);sp.push(cyl(A,B,.0011,.0011,5));ni.push(cyl(B.clone().multiplyScalar(.965),B,.0022,.0022,6))}const spk=add(g,std(0xc9ccd0,.25,1,{transparent:true}),...sp);add(g,gold,...ni);
+  const rs=new THREE.Shape();rs.absarc(0,0,.100,0,6.2832);const hr=new THREE.Path();hr.absarc(0,0,.077,0,6.2832,true);rs.holes.push(hr);for(let i=0;i<30;i++)for(const[r0,o]of[[.083,0],[.0885,.35],[.094,.7]]){const p=new THREE.Path(),q=(i+o)/30*6.2832;p.absarc(Math.cos(q)*r0,Math.sin(q)*r0,.0019,0,6.2832,true);rs.holes.push(p)}const ro=[new THREE.ExtrudeGeometry(rs,{depth:.0018,bevelEnabled:false,curveSegments:40}).translate(0,0,-.045)];for(let i=0;i<6;i++){const q=i/6*6.2832;ro.push(cyl(V(Math.cos(q)*.02,Math.sin(q)*.02,-.044),V(Math.cos(q+.5)*.079,Math.sin(q+.5)*.079,-.044),.004,.003,6))}add(g,steel,...ro);
+  if(!front){const cs=[];for(let i=0;i<7;i++){const T=11+i*2.2|0,r=.024+i*.0052,s=new THREE.Shape();for(let j=0;j<T*4;j++){const q=j/(T*4)*6.2832,rr=j%4<2?r:r-.0036;s[j?'lineTo':'moveTo'](Math.cos(q)*rr,Math.sin(q)*rr)}cs.push(new THREE.ExtrudeGeometry(s,{depth:.0018,bevelEnabled:false}).translate(0,0,.058-i*.0038))}add(g,steel,...cs)}
+  const bl=new THREE.Mesh(new THREE.RingGeometry(.03,.29,48),new THREE.MeshBasicMaterial({color:0x34373a,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));g.add(bl);g.userData={spk,bl};return g};
+ const rw=wheel(false);rw.position.copy(RA);sg.add(rw);const cal=(x,y,rz)=>[box(V(x,y,-.047),.05,.03,.032,rz),cyl(V(x-.012,y,-.066),V(x-.012,y,-.028),.011,.011,12),cyl(V(x+.012,y,-.066),V(x+.012,y,-.028),.011,.011,12)];add(sg,black,...cal(RA.x+.075,RA.y+.075,.9));
+ // derailleur
+ add(sg,black,cone2(RA.x-.002,RA.y-.03,RA.x-.018,RA.y-.095,.07),cone2(RA.x-.018,RA.y-.095,RA.x+.02,RA.y-.16,.066),cyl(V(RA.x-.018,RA.y-.095,.058),V(RA.x-.018,RA.y-.095,.064),.017,.017,14),cyl(V(RA.x+.02,RA.y-.16,.058),V(RA.x+.02,RA.y-.16,.064),.017,.017,14));
+ function cone2(x0,y0,x1,y1,z){return mesh(field([cone([x0,y0,z],[x1,y1,z],.012,.009)]),[Math.min(x0,x1)-.03,Math.min(y0,y1)-.03,z-.02],[Math.max(x0,x1)+.03,Math.max(y0,y1)+.03,z+.02],.005)}
+ // steering assembly
+ const st=new THREE.Group();st.position.copy(HEAD);ch.add(st);const sin=new THREE.Group();sin.position.copy(HEAD).negate();st.add(sin);
+ const off=V(.040,.0195),lc=V(...hb).addScaledVector(AX,-.022).add(off.clone().multiplyScalar(.85)),uc=V(...ht).addScaledVector(AX,.024).add(off.clone().multiplyScalar(.85));
+ const crown=c=>mesh(field([bx([0,0,0],[.022,.016,.085],.012,.02),cap([0,-.022,-.073],[0,.022,-.073],.026,.026,.012),cap([0,-.022,.073],[0,.022,.073],.026,.026,.012),cone([0,0,0],[-.034,0,0],.022,.026,.03)]),[-.08,-.04,-.115],[.04,.04,.115],.005).rotateZ(Math.atan2(AX.y,AX.x)-Math.PI/2).translate(c.x,c.y,c.z);
+ add(sin,black,crown(lc),crown(uc));const legs=[-.073,.073];add(sin,gold,...legs.map(z=>{const p=lc.clone().addScaledVector(AX,-.27),q=uc.clone().addScaledVector(AX,.03);return cyl(V(p.x,p.y,z),V(q.x,q.y,z),.0178,.0178,24)}));
+ const lo=new THREE.Group();sin.add(lo);const lt=lc.clone().addScaledVector(AX,-.17);add(lo,black,mesh(field([...legs.flatMap(z=>[cone([lt.x,lt.y,z],[FA.x-.018,FA.y+.02,z],.0235,.0195,.01),cone([FA.x-.022,FA.y+.03,z],[FA.x,FA.y,z],.02,.02,.02)]),cone([lt.x+.035,lt.y+.02,-.045],[lt.x+.035,lt.y+.02,.045],.014,.014,.03),cone([lt.x+.035,lt.y+.02,-.045],[lt.x,lt.y-.02,-.073],.014,.02,.03),cone([lt.x+.035,lt.y+.02,.045],[lt.x,lt.y-.02,.073],.014,.02,.03)]),[lt.x-.05,FA.y-.05,-.11],[FA.x+.05,lt.y+.06,.11],.006));
+ add(lo,red,...legs.map(z=>cyl(V(lt.x,lt.y,z).addScaledVector(AX,-.004),V(lt.x,lt.y,z).addScaledVector(AX,.012),.0255,.0245,24)));
+ add(lo,steel,cyl(V(FA.x,FA.y,-.098),V(FA.x,FA.y,.098),.008));add(lo,black,...cal(FA.x-.075,FA.y+.085,-.7));add(lo,black,tube([V(.40,.93,-.09),V(.47,.84,-.10),V(.50,.66,-.10),V(.57,.47,-.085)],.003));
+ const fw=wheel(true);fw.position.copy(FA);lo.add(fw);
+ const mud=(()=>{const g=new THREE.CylinderGeometry(WR+.022,WR+.022,.082,22,3,true,Math.PI-.35,1.5).rotateX(Math.PI/2);return g.translate(FA.x,FA.y,0)})();const mm=add(lo,black.clone(),mud);patch(mm.material);mm.material.side=THREE.DoubleSide;
+ // cockpit
+ const B0=V(.372,.985);const bar=[V(B0.x-.028,B0.y+.030,-.40),V(B0.x-.018,B0.y+.027,-.25),V(B0.x-.006,B0.y+.018,-.15),V(B0.x,B0.y,-.06),V(B0.x,B0.y,.06),V(B0.x-.006,B0.y+.018,.15),V(B0.x-.018,B0.y+.027,.25),V(B0.x-.028,B0.y+.030,.40)];
+ add(sin,black,tube(bar,.0145,60));add(sin,alu,mesh(field([bx([B0.x-.012,B0.y-.005,0],[.034,.021,.028],.009,.02),cap([B0.x-.03,B0.y-.045,0],[B0.x-.035,B0.y-.02,0],.022,.022,.02)]),[B0.x-.08,B0.y-.08,-.05],[B0.x+.05,B0.y+.04,.05],.005));
+ const gp=[],lv=[],rg=[];for(const s of[-1,1]){const A=V(B0.x-.0195,B0.y+.0275,s*.265),B=V(B0.x-.028,B0.y+.030,s*.398);gp.push(cyl(A,B,.0162,.0162,20));for(let i=0;i<13;i++){const c=A.clone().lerp(B,(i+.6)/13.6);gp.push(new THREE.TorusGeometry(.0162,.0017,5,18).translate(c.x,c.y,c.z))}rg.push(cyl(A.clone().lerp(B,-.05),A.clone().lerp(B,.02),.0195,.0195,20),cyl(B.clone().lerp(A,.02),B.clone().lerp(A,-.05),.0195,.0195,20));
+  lv.push(tube([V(B0.x+.012,B0.y+.005,s*.215),V(B0.x+.045,B0.y+.005,s*.235),V(B0.x+.047,B0.y+.006,s*.30),V(B0.x+.052,B0.y+.003,s*.345)],.0048,16),cyl(V(B0.x+.01,B0.y+.008,s*.16),V(B0.x+.016,B0.y+.006,s*.232),.0105,.012,12),cyl(V(B0.x-.016,B0.y+.026,s*.222),V(B0.x-.016,B0.y+.026,s*.238),.021,.021,18),tube([V(B0.x+.01,B0.y+.008,s*.16),V(B0.x+.07,B0.y-.005,s*.10),V(B0.x+.06,B0.y-.04,s*.05),V(.40,.93,s*.05)],.003))}
+ add(sin,grip,...gp);add(sin,red,...rg);add(sin,black,...lv);
+ const plate=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#efe9dc';g.fillRect(0,0,256,256);g.fillStyle='#b8330c';g.fillRect(0,0,256,46);g.fillStyle='#14202c';g.font='600 150px Didot, "Bodoni 72", Georgia, serif';g.textAlign='center';g.fillText('7',128,196);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+ {const g=new THREE.CylinderGeometry(.16,.16,.15,16,1,true,-.5,1).rotateY(Math.PI/2);const m=new THREE.Mesh(g,patch(new THREE.MeshStandardMaterial({map:plate,roughness:.4,side:THREE.DoubleSide})));m.rotation.z=.35;m.position.set(B0.x-.085,B0.y-.055,0);m.castShadow=true;sin.add(m)}
+ // cranks, ring, pedals
+ const cr=new THREE.Group();cr.position.copy(BB);ch.add(cr);const cz=[-.077,.082];
+ add(cr,black,mesh(field([cone([0,0,.062],[CR,0,.082],.018,.013,.01),cone([0,0,-.058],[-CR,0,-.077],.018,.013,.01)]),[-CR-.03,-.03,-.10],[CR+.03,.03,.105],.0055),cyl(V(0,0,-.06),V(0,0,.062),.013));
+ {const s=new THREE.Shape(),T=34,r0=.0705;for(let j=0;j<T*4;j++){const q=j/(T*4)*6.2832,rr=j%4<2?r0:r0-.0048;s[j?'lineTo':'moveTo'](Math.cos(q)*rr,Math.sin(q)*rr)}for(let i=0;i<5;i++){const p=new THREE.Path(),q=i/5*6.2832;p.absarc(Math.cos(q)*.042,Math.sin(q)*.042,.0145,0,6.2832,true);s.holes.push(p)}add(cr,alu,new THREE.ExtrudeGeometry(s,{depth:.0028,bevelEnabled:false}).translate(0,0,.047))}
+ const ped=[0,1].map(i=>{const g=new THREE.Group();g.position.set(i?CR:-CR,0,cz[i]+(i?.062:-.062));cr.add(g);const pins=[];for(const x of[-.044,.044])for(const z of[-.035,0,.035])pins.push(cyl(V(x,-.013,z),V(x,.013,z),.0022,.0022,6));add(g,black,mesh(field([bx([-.04,0,0],[.013,.0075,.05],.004,.006),bx([.04,0,0],[.013,.0075,.05],.004,.006),bx([0,0,-.044],[.045,.0075,.008],.004,.006),bx([0,0,.044],[.045,.0075,.008],.004,.006),cap([0,0,-.055],[0,0,.055],.0095,.0095,.01)]),[-.065,-.02,-.065],[.065,.02,.065],.0045));add(g,alu,...pins);add(cr,steel,cyl(V(i?CR:-CR,0,cz[i]),V(i?CR:-CR,0,cz[i]+(i?.02:-.02)),.0075));return g});
+ // chain
+ const CL=108,lg=mergeGeometries([new THREE.BoxGeometry(.0132,.0068,.0011).translate(0,0,.0028),new THREE.BoxGeometry(.0132,.0068,.0011).translate(0,0,-.0028),new THREE.CylinderGeometry(.0037,.0037,.0075,8).rotateX(Math.PI/2).translate(.006,0,0)]);const chain=new THREE.InstancedMesh(lg,steel,CL);chain.castShadow=true;chain.frustumCulled=false;ch.add(chain);let choff=0;
+ const setChain=(dy)=>{const A=BB,B=V(RA.x,RA.y+dy),J=V(RA.x-.018,RA.y-.095+dy),K=V(RA.x+.02,RA.y-.16+dy),r1=.069,r2=.036,z=.049;const P=[];const arc=(c,r,a0,a1,n)=>{for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n;P.push(V(c.x+Math.cos(a)*r,c.y+Math.sin(a)*r,z))}};arc(A,r1,-1.62,1.62,14);arc(B,r2,1.66,4.2,9);arc(J,.013,.9,-.5,3);arc(K,.013,2.6,4.9,4);let L=0;const D=[0];for(let i=1;i<=P.length;i++){L+=P[i%P.length].distanceTo(P[i-1]);D.push(L)}let j=0;const X=V(1,0,0),q=new THREE.Quaternion(),t=V(0,0),o=V(1,1,1);for(let i=0;i<CL;i++){const s=((i/CL*L+choff)%L+L)%L;if(i===0||s<D[j])j=0;while(j<P.length-1&&D[j+1]<s)j++;const a=P[j],b=P[(j+1)%P.length],f=(s-D[j])/(D[j+1]-D[j]||1);t.copy(b).sub(a).normalize();q.setFromUnitVectors(X,t);chain.setMatrixAt(i,mat4.compose(a.clone().lerp(b,f),q,o))}chain.instanceMatrix.needsUpdate=true};
+ const gripPos=[-1,1].map(s=>V(B0.x-.024,B0.y+.0288,s*.335));
+ const q1=new THREE.Quaternion(),mA=new THREE.Matrix4(),mB=new THREE.Matrix4();let lastC=0;
+ const pose=b=>{const df=clamp(b.f.c,-.02,.2)-.075,dr=clamp(b.r.c,-.02,.2)-.075;st.quaternion.setFromAxisAngle(AX,-b.steerVis);lo.position.copy(AX).multiplyScalar(df/AX.y);
+  const ang=-Math.asin(clamp(dr/.53,-.5,.5));sw.rotation.z=ang;rk.rotation.z=ang*1.5;rk.updateMatrix();const e=V(.055,.035).applyMatrix4(rk.matrix),d=e.clone().sub(shA),l=d.length();shock.position.copy(shA);shock.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());shock.children[1].position.y=l-.17;cm.scale.set(1,l-.035,1);cm.position.y=.02;
+  fw.rotation.z=-b.f.spin;rw.rotation.z=-b.r.spin;for(const[w,o]of[[fw,b.f.om],[rw,b.r.om]]){const k=smooth(18,60,Math.abs(o));w.userData.spk.material.opacity=1-k*.72;w.userData.bl.material.opacity=k*.20}
+  cr.rotation.z=-b.crank;for(const i of[0,1])ped[i].rotation.z=b.crank+(b.footTilt?.[i]||0);choff-=(b.crank-lastC)*.069;lastC=b.crank;setChain(dr)};
+ return{root,ch,st,sin,cr,ped,pose,gripPos,paint}}
