@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.wrangler/
+film/*.mp4
+film/*.mkv
+film/*.wav
+film/*.log
+film/stills/
+__pycache__/
