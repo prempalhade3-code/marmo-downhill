@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Marmo: marble downhill</title>
+<meta name="claude:search" content="A 3D downhill cycling game played in the browser. Ride a mountain bike down 3,500 individual marble steps that wrap around green mountains and rock needles, steering, braking and hopping with the keyboard. Realistic alpine scenery with a white marble staircase; also called a stair descent or downhill MTB game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#aebfcb;color:#fbf8f1;font:400 16px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,#sp{font-family:Didot,"Bodoni 72","Bodoni MT","Playfair Display",Georgia,serif;font-weight:400}
+.v{position:fixed;inset:0;opacity:0;visibility:hidden;transition:opacity .7s,visibility .7s;pointer-events:none}
+[data-mode=load] #load,[data-mode=title] #title,[data-mode=ride] #hud,[data-mode=crash] #crash,[data-mode=done] #done{opacity:1;visibility:visible}
+[data-mode=title] #title *,[data-mode=crash] #crash *,[data-mode=done] #done *{pointer-events:auto}
+#load{background:#e9e5db;color:#1c2a26;display:grid;place-content:center;gap:28px;text-align:center;transition-duration:1.4s}
+#load h1{font-size:clamp(44px,7vw,88px);line-height:1}#load div{width:min(280px,60vw);height:1px;background:#1c2a2633;margin:auto}#bar{display:block;height:1px;background:#1c2a26;transform-origin:0 0;transform:scaleX(0);transition:transform .25s}
+#title{background:linear-gradient(90deg,#0d1a18a8 0,#0d1a1840 42%,transparent 66%)}
+#title>div{position:absolute;left:clamp(24px,7vw,110px);bottom:clamp(40px,11vh,120px);max-width:min(440px,84vw)}
+#title h1{font-size:clamp(64px,11vw,148px);line-height:.92;margin-left:-.05em}#title p{margin:18px 0 30px;font-size:18px;line-height:1.5;max-width:23em}
+button{font:500 16px/1 inherit;font-family:inherit;color:#14201d;background:#fbf8f1;border:0;border-radius:2px;padding:17px 34px;min-height:50px;cursor:pointer;transition:background .2s,color .2s}button:hover{background:#c04a1c;color:#fff}button:focus-visible{outline:2px solid #fbf8f1;outline-offset:4px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin-top:34px;font-size:14px}dt{font-weight:600}dd{opacity:.86}
+#hud b{font-weight:400}#spd{position:absolute;right:clamp(20px,4vw,56px);bottom:clamp(18px,4vh,44px);text-align:right;text-shadow:0 1px 14px #0007}#sp{font-size:clamp(52px,7vw,92px);line-height:.85;font-variant-numeric:tabular-nums lining-nums}#spd span{font-size:14px;opacity:.9}
+#line{position:absolute;right:clamp(20px,4vw,56px);top:clamp(24px,6vh,60px);height:22vh;width:1px;background:#ffffff70}#mk{position:absolute;inset:0}#mk i{position:absolute;top:-3px;left:-3px;width:7px;height:7px;border-radius:50%;background:#fff}
+#wob{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 130px 10px #2a0d0499}
+#mute{position:fixed;left:clamp(16px,2.4vw,32px);top:clamp(14px,2.6vh,28px);background:none;color:#fff;font-size:13px;padding:10px 0;min-height:44px;opacity:.0;text-shadow:0 1px 8px #0008;transition:opacity .3s}[data-mode=ride] #mute,[data-mode=title] #mute{opacity:.8}#mute:hover{background:none;opacity:1}
+#crash,#done{background:linear-gradient(0deg,#0b1413c8,#0b141300 62%)}#done{background:linear-gradient(0deg,#0b1413a0,#0b141300 46%)}#crash>div,#done>div{position:absolute;left:0;right:0;bottom:clamp(36px,10vh,110px);text-align:center}h2{font-size:clamp(38px,5.4vw,68px);line-height:1.05}#crash p,#done p{margin:12px 0 26px;opacity:.9}
+#pz{position:fixed;inset:0;display:none;place-content:center;background:#0b141380;font-size:20px}.paused #pz{display:grid}
+@media(max-height:620px){#title p{margin:12px 0 18px}dl{margin-top:20px;font-size:13px}#title h1{font-size:72px}#title>div{bottom:24px}}
+.tc{display:none}@media(hover:none) and (pointer:coarse){.kb{display:none}.tc{display:grid}}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
+<body data-mode="load"><canvas id="c"></canvas>
+<div class="v" id="hud"><div id="wob"></div><div id="line"><div id="mk"><i></i></div></div><div id="spd"><div id="sp">0</div><span>km/h</span></div></div>
+<div class="v" id="title"><div><h1>Marmo</h1><p>3,548 marble steps, 461 metres down. Ride them.</p><button id="go">Ride</button>
+<dl class="kb"><dt>W / S</dt><dd>Pedal / brake</dd><dt>A / D</dt><dd>Steer and lean</dd><dt>Shift</dt><dd>Tuck for speed</dd><dt>Space</dt><dd>Hold and release to hop</dd><dt>R / C</dt><dd>Restart / camera</dd></dl>
+<dl class="tc"><dt>Hold</dt><dd>Pedal, steer left or right of centre</dd><dt>Two fingers</dt><dd>Brake</dd></dl></div></div>
+<div class="v" id="crash"><div><h2 id="why"></h2><p id="cs"></p><button id="a1">Ride again</button></div></div>
+<div class="v" id="done"><div><h2>The lake</h2><p><span id="dt"></span>, top speed <span id="dv"></span></p><button id="a2">Ride again</button></div></div>
+<button id="mute">Sound on</button><div id="pz">Paused. Press P to continue</div>
+<div class="v" id="load"><h1>Marmo</h1><div><i id="bar"></i></div></div>
+<script type="module" src="./src/main.js"></script></body></html>
