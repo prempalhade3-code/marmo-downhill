@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import {T,SUN} from './terrain.js';
 export const sunV=new THREE.Vector3(...SUN);
-export const U={uTime:{value:0},uLM:{value:null},uWind:{value:1},uCam:{value:new THREE.Vector3()},uFocus:{value:new THREE.Vector3()},uMar:{value:null},uRock:{value:null},uRockN:{value:null},uGrd:{value:null},uGrdN:{value:null},uAir:{value:new THREE.Vector3()},uLit:{value:null},uBark:{value:null},uBarkN:{value:null},uWea:{value:null},uWet:{value:[]},uWw:{value:[1,1,1,1,1,1,1]},uWd:{value:new THREE.Vector2(1,.5)},uDrift:{value:new THREE.Vector3()},uTod:{value:new THREE.Vector4(1,1,1,0)},uSway:{value:new THREE.Vector2()},uBm:{value:new THREE.Vector4(0,-999,0,0)},uSpd:{value:0}};
+export const U={uTree:null,uTime:{value:0},uLM:{value:null},uWind:{value:1},uCam:{value:new THREE.Vector3()},uFocus:{value:new THREE.Vector3()},uMar:{value:null},uRock:{value:null},uRockN:{value:null},uGrd:{value:null},uGrdN:{value:null},uAir:{value:new THREE.Vector3()},uLit:{value:null},uBark:{value:null},uBarkN:{value:null},uWea:{value:null},uWet:{value:[]},uWw:{value:[1,1,1,1,1,1,1]},uWd:{value:new THREE.Vector2(1,.5)},uDrift:{value:new THREE.Vector3()},uTod:{value:new THREE.Vector4(1,1,1,0)},uSway:{value:new THREE.Vector2()},uBm:{value:new THREE.Vector4(0,-999,0,0)},uSpd:{value:0}};
 const S3=SUN.map(v=>v.toFixed(4)).join(',');
 export const FOG=`
 const vec3 SUND=vec3(${S3});
 vec3 airlight(vec3 r){float s=max(dot(r,SUND),0.);return mix(vec3(.50,.645,.80),vec3(.70,.77,.83),exp(-abs(r.y)*5.))*.92+vec3(1.,.70,.40)*(pow(s,5.)*.24+pow(s,40.)*.25);}
-float haze(vec3 w,float dens,vec3 cam){float d=length(w);vec3 r=w/max(d,1e-3);float b=.0062,t=r.y*b;float ig=abs(t)<1e-5?d:(1.-exp(-d*t))/t;return 1.-exp(-dens*.62*exp(-b*max(cam.y,0.))*ig-.00021*d*(1.-exp(-d*.0016)));}`;
+float haze(vec3 w,float dens,vec3 cam){float d=length(w);vec3 r=w/max(d,1e-3);float b=.0062,t=r.y*b;float ig=abs(t)<1e-5?d:(1.-exp(-d*t))/t;return 1.-exp(-dens*.62*exp(-b*max(cam.y,0.))*ig-.00013*d*(1.-exp(-d*.0016)));}
+vec3 air2(vec3 r,float h){return airlight(r)*mix(vec3(.66,.88,.94),vec3(.92,.99,1.),h)*mix(.80,.95,h);}`;
 // shallow streams that cross the stairs: x = water, y = dampness around it
 export const WET=`uniform vec4 uWet[7];uniform float uWw[7];
 vec2 wetf(float s,float l){vec2 o=vec2(0.);for(int i=0;i<7;i++){vec4 w=uWet[i];float L=abs(w.y),t=(s-w.x)/L;if(t<-.6||t>2.2)continue;float sd=sign(w.y),lc=sd*(w.w+.3)*(1.-2.*smoothstep(w.z,1.,t)*1.02)+(sin(s*.83)*.34+sin(s*2.1+1.)*.16)*smoothstep(0.,.2,t)*smoothstep(1.,.8,t);float wd=(.62+.24*sin(s*.61+w.x)+.13*sin(s*1.9))*uWw[i];float d=abs(l-lc)/wd,in1=smoothstep(-.03,.02,t)*smoothstep(1.04,.99,t);o.x=max(o.x,(1.-smoothstep(.72,1.,d))*in1);float dm=(1.-smoothstep(.9,3.4,d))*smoothstep(-.25,.02,t)*smoothstep(1.5,.95,t);dm=max(dm,smoothstep(1.,1.12,t)*smoothstep(2.1,1.1,t)*(1.-smoothstep(1.5,4.5,abs(l+sd*w.w*.7)))*.55);o.y=max(o.y,dm);}return o;}`;
@@ -15,7 +16,7 @@ const C=THREE.ShaderChunk;
 C.fog_pars_vertex='#ifdef USE_FOG\nvarying vec3 vFogW;\n#endif';
 C.fog_vertex='#ifdef USE_FOG\nvFogW=transpose(mat3(viewMatrix))*mvPosition.xyz;\n#endif';
 C.fog_pars_fragment='#ifdef USE_FOG\nuniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogW;\n'+FOG+'\n#endif';
-C.fog_fragment='#ifdef USE_FOG\ngl_FragColor.rgb=mix(gl_FragColor.rgb,airlight(normalize(vFogW)),haze(vFogW,fogDensity,cameraPosition));\n#endif';
+C.fog_fragment='#ifdef USE_FOG\n{float hh=haze(vFogW,fogDensity,cameraPosition);gl_FragColor.rgb=mix(gl_FragColor.rgb,air2(normalize(vFogW),hh),hh);}\n#endif';
 export const WIND=`
 uniform float uTime;uniform float uWind;uniform vec2 uWd;
 vec3 windAt(vec3 w,float k){float g=sin(w.x*.045+w.z*.03+uTime*.9)*.5+.5;g=.35+g*g*.9;return vec3(sin(uTime*1.7+w.x*.32+w.z*.21)+.55*sin(uTime*3.9+w.x*.9),.25*sin(uTime*2.3+w.z*.7),cos(uTime*1.4+w.z*.29)*.7+.4*sin(uTime*4.6+w.z*1.1))*g*k*uWind+vec3(uWd.x,-.10*length(uWd),uWd.y)*.13*g*k;}`;
