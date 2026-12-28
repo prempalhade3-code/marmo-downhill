@@ -8,8 +8,8 @@ import {U,patch,FOG,WET} from './gfx.js';
 // ---------- triplanar rock shared by cliffs, needles and boulders ----------
 export const ROCKF=`uniform sampler2D uRock,uRockN,uGrd,uGrdN;
 vec3 tw(vec3 n){vec3 w=pow(abs(n),vec3(5.));return w/(w.x+w.y+w.z);}
-vec4 tri(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
-vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 n,float k){vec3 a=(texture2D(t,p.zy).xyz*2.-1.)*k,b=(texture2D(t,p.xz).xyz*2.-1.)*k,c=(texture2D(t,p.xy).xyz*2.-1.)*k;return vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z;}`;
+vec4 tri(sampler2D t,vec3 p,vec3 w){vec4 o=vec4(0.);if(w.x>.012)o+=texture2D(t,p.zy)*w.x;if(w.y>.012)o+=texture2D(t,p.xz)*w.y;if(w.z>.012)o+=texture2D(t,p.xy)*w.z;return o;}
+vec3 triN(sampler2D t,vec3 p,vec3 w,vec3 n,float k){vec3 a=vec3(0.),b=a,c=a;if(w.x>.012)a=(texture2D(t,p.zy).xyz*2.-1.)*k;if(w.y>.012)b=(texture2D(t,p.xz).xyz*2.-1.)*k;if(w.z>.012)c=(texture2D(t,p.xy).xyz*2.-1.)*k;return vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z;}`;
 export const terrainMat=()=>patch(new THREE.MeshStandardMaterial({roughness:.95}),{key:'terr',fp:ROCKF+'uniform sampler2D uLit,uWea;vec3 gN;float gRg;',color:`
  vec3 N=normalize(vWN),w=tw(N);vec3 p=vWP;float dist=length(vWP-cameraPosition);
  vec4 mac=texture2D(uGrd,p.xz*.0031),mac2=texture2D(uRock,p.xz*.0083);
@@ -28,15 +28,17 @@ export const terrainMat=()=>patch(new THREE.MeshStandardMaterial({roughness:.95}
  vec3 nd=vec3(0.);if(gm<.995)nd=(triN(uRockN,p*.085,w,N,.85)*(1.-far*.6)+triN(uRockN,p*.0213+.3,w,N,1.3))*(1.-gm);if(gm*(1.-far)>.005)nd+=vec3(texture2D(uGrdN,p.xz*.27).xy*2.-1.,0.).xzy*.7*gm*(1.-far);
  gN=normalize(N+nd);gRg=mix(mix(mix(.84,.34,drip*.8),mix(.93,.42,step(1.5,litR)*.8),gm),.35,shore);`,rough:'roughnessFactor=gRg;',normal:'normal=normalize(mat3(viewMatrix)*gN);'});
 export function buildTerrainMesh(mat){
- const lods=[],g=new THREE.Group(),n=T.n,Q=48,o=-T.S/2,c=T.cell;const nx=new Float32Array(3);
- for(let J=0;J<(n-1)/Q;J++)for(let I=0;I<(n-1)/Q;I++){let md=99;for(let j=0;j<=Q;j+=4)for(let i=0;i<=Q;i+=4)md=Math.min(md,T.D[(J*Q+j)*n+I*Q+i]);const st=md<62?1:2,m=Q/st,w=m+3,P=[],N=[],ix=[];
+ let IX=null,IL=null;const far=[],g=new THREE.Group(),n=T.n,Q=48,o=-T.S/2,c=T.cell;const nx=new Float32Array(3);
+ for(let J=0;J<(n-1)/Q;J++)for(let I=0;I<(n-1)/Q;I++){let md=99;for(let j=0;j<=Q;j+=4)for(let i=0;i<=Q;i+=4)md=Math.min(md,T.D[(J*Q+j)*n+I*Q+i]);const st=1,m=Q/st,w=m+3,P=[],N=[],ix=[];
   for(let b=-1;b<=m+1;b++)for(let a=-1;a<=m+1;a++){const ca=clamp(a,0,m),cb=clamp(b,0,m),i=I*Q+ca*st,j=J*Q+cb*st,sk=ca!==a||cb!==b;const x=o+i*c,z=o+j*c,h=T.H[j*n+i];
    const hx=T.H[j*n+Math.min(n-1,i+1)]-T.H[j*n+Math.max(0,i-1)],hz=T.H[Math.min(n-1,j+1)*n+i]-T.H[Math.max(0,j-1)*n+i],l=Math.hypot(hx,4,hz);P.push(x,sk?h-7:h,z);N.push(-hx/l,4/l,-hz/l)}
-  for(let b=0;b<w-1;b++)for(let a=0;a<w-1;a++){const q=b*w+a;ix.push(q,q+w,q+1,q+1,q+w,q+w+1)}
-  const ge=new THREE.BufferGeometry();ge.setAttribute('position',new THREE.Float32BufferAttribute(P,3));ge.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));ge.setIndex(ix);const me=new THREE.Mesh(ge,mat);me.receiveShadow=st===1;me.renderOrder=.5;g.add(me);
-  // the same vertices, every other row, for chunks across the valley
-  if(st===1){const k=[0];for(let a=1;a<=m+1;a+=2)k.push(a);k.push(w-1);const lo=[];for(let b=0;b<k.length-1;b++)for(let a=0;a<k.length-1;a++){const q=k[b]*w+k[a],r=k[b]*w+k[a+1],s=k[b+1]*w+k[a],t=k[b+1]*w+k[a+1];lo.push(q,s,r,r,s,t)}const hi=ge.index,lw=new THREE.Uint16BufferAttribute(lo,1);const cx=o+(I+.5)*Q*c,cz=o+(J+.5)*Q*c;const g2=new THREE.BufferGeometry();g2.setAttribute('position',ge.attributes.position);g2.setAttribute('normal',ge.attributes.normal);g2.setIndex(lw);g2.computeBoundingSphere();ge.computeBoundingSphere();lods.push(d=>{const G=Math.hypot(d.x-cx,d.z-cz)<175?ge:g2;if(me.geometry!==G)me.geometry=G})}}
- g.userData.update=p=>{for(const f of lods)f(p)};
+  if(!IX)for(let b=0;b<w-1;b++)for(let a=0;a<w-1;a++){const q=b*w+a;ix.push(q,q+w,q+1,q+1,q+w,q+w+1)}
+  const ge=new THREE.BufferGeometry();ge.setAttribute('position',new THREE.Float32BufferAttribute(P,3));ge.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));ge.setIndex(IX||=new THREE.Uint16BufferAttribute(ix,1));const me=new THREE.Mesh(ge,mat);me.receiveShadow=md<62;me.renderOrder=.5;g.add(me);
+  // far version: a quarter of the triangles, every point taken from the lowest ground around it, so it can never cover a tree
+  {const M=Q/2,W=M+3,p=[],nn=[];for(let b=-1;b<=M+1;b++)for(let a=-1;a<=M+1;a++){const ca=clamp(a,0,M),cb=clamp(b,0,M),i=I*Q+ca*2,j=J*Q+cb*2;let h=1e9;for(let y=-1;y<2;y++)for(let x=-1;x<2;x++)h=Math.min(h,T.H[clamp(j+y,0,n-1)*n+clamp(i+x,0,n-1)]);const k=((cb*2+1)*w+ca*2+1)*3;p.push(o+i*c,ca!==a||cb!==b?h-9:h,o+j*c);nn.push(N[k],N[k+1],N[k+2])}
+   if(!IL){IL=[];for(let b=0;b<W-1;b++)for(let a=0;a<W-1;a++){const q=b*W+a;IL.push(q,q+W,q+1,q+1,q+W,q+W+1)}IL=new THREE.Uint16BufferAttribute(IL,1)}
+   const lo=new THREE.BufferGeometry();lo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));lo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));lo.setIndex(IL);ge.computeBoundingSphere();lo.boundingSphere=ge.boundingSphere;const s=ge.boundingSphere;me.userData.geos=[ge,lo];far.push([me,ge,lo,s.center,s.radius])}}
+ g.userData.update=p=>{for(const[m,a,b,c,r]of far){const q=c.distanceTo(p)-r>250?b:a;if(m.geometry!==q)m.geometry=q}};
  return g}
 export function buildPillars(mat){const g=new THREE.Group();for(const p of T.pillars){const A=p.route?160:88,B=Math.ceil((p.y1-p.y0)/(p.route?1.6:2.4)),P=[],ix=[];
   for(let j=0;j<=B;j++){const y=p.y0+(p.y1-p.y0)*j/B;for(let i=0;i<=A;i++){const a=i/A*Math.PI*2,r=pillarW(p,a,y);P.push(p.x+Math.cos(a)*r,y+(j===B?0:noise2(a*3+j,p.seed)*.5*(i%A?1:1)),p.z+Math.sin(a)*r)}}
@@ -151,7 +153,7 @@ export function buildStairs(mat){
  {const s=R.L-17,c=pt(s,0,treadY(R.L)-.01),h=at(R.h,s);const D=lathe([[0,0],[13.5,0],[13.6,-.1],[13.6,-.5],[13.2,-.6],[13.2,-9]].reverse(),72);M.makeTranslation(c[0],treadY(R.L)+.006,c[2]);G.add(D,M,2,5);for(let i=0;i<=12;i++){const a=h-1.75+i*3.5/12;col([c[0]+Math.cos(a)*12,c[1],c[2]+Math.sin(a)*12],6,.36)}
   const ring=new THREE.RingGeometry(11.4,12.6,64,1,-1.8-h,3.6);const ex=new THREE.Shape();ex.absarc(0,0,12.6,-1.82,1.82,false);ex.absarc(0,0,11.4,1.82,-1.82,true);const e=new THREE.ExtrudeGeometry(ex,{depth:.8,bevelEnabled:true,bevelSize:.1,bevelThickness:.1,bevelSegments:2,curveSegments:48});e.rotateX(Math.PI/2);M.makeRotationY(-h).setPosition(c[0],c[1]+6.9,c[2]);G.add(e,M,2,8)}
  const gm=G.mesh(mat);root.add(gm);
- root.userData.update=cam=>{for(const c of chunks){const d=c.p.distanceTo(cam);if(c.b){c.b[0].visible=d<75;c.b[1].visible=d>=75&&d<330}c.g.children[0].castShadow=d<75}};
+ root.userData.update=cam=>{for(const c of chunks){const d=c.p.distanceTo(cam);if(c.b){c.b[0].visible=d<75;c.b[1].visible=d>=75}c.g.children[0].castShadow=d<75}};
  return root}
 // ---------- water ----------
 const pondMat=()=>pondMat.m||=patch(new THREE.MeshStandardMaterial({color:0x0b2a22,roughness:.05,transparent:true,envMapIntensity:1.4}),{key:'pond',time:1,fp:'uniform sampler2D uRockN;',color:`{float dep=max(0.,vWP.y-texture2D(uLM,vWP.xz/1440.+.5).b);diffuseColor=vec4(mix(vec3(.09,.15,.08),vec3(.010,.040,.030),1.-exp(-dep*1.1)),smoothstep(0.,.35,dep)*.9);}`,normal:`{vec2 a=texture2D(uRockN,vWP.xz*.12+uTime*vec2(.01,.006)).xy-.5,b=texture2D(uRockN,vWP.zx*.33-uTime*vec2(.017,.011)).xy-.5;vec2 q=(a+b)*.10;normal=normalize(mat3(viewMatrix)*normalize(vec3(q.x,1.,q.y)));}`});
