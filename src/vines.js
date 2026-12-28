@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {clamp,lerp,smooth,rng,noise2} from './util.js';
 import {R,DS,at,pointAt,treadY,SEGS} from './route.js';
 import {T,hAt} from './terrain.js';
-import {U,patch} from './gfx.js';
+import {U,patch,variant,reach} from './gfx.js';
+import {prefix} from './util.js';
 import {GATES,GR} from './ground.js';
 const V3=THREE.Vector3;
 // a leaf one unit long lying along +z, folded at the midrib and drooping toward the tip
@@ -13,11 +14,12 @@ function leafGeo(kind,lo){const n=lo?2:5,P=[],C=[],I=[],W=[.10,.21,.36,.30][kind
 const post='{vec3 wn=normalize(vWN);reflectedLight.indirectDiffuse=diffuseColor.rgb*mix(vec3(.30,.38,.15),vec3(.66,.80,.76),clamp(wn.y*.5+.5,0.,1.))*max(ao,.66);}float bk=pow(max(dot(normalize(vWP-cameraPosition),SUND),0.),2.);reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.2,1.4,.45)*bk*sv*.8;';
 export const vineMat=()=>vineMat.m||=patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.46,side:THREE.DoubleSide,envMapIntensity:.55}),{key:'vineleaf',wind:1,vp:'attribute float aH;',vb:'{vec3 wo=(instanceMatrix*vec4(position,1.)).xyz;vec3 q=windAt(vec3(instanceMatrix[3].x*.6,0.,instanceMatrix[3].z*.6),aH*.085)+windAt(wo*3.,.012+.02*position.z);transformed+=(transpose(mat3(instanceMatrix))*q)/max(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),.0001);}',post});
 const stemMat=()=>stemMat.m||=patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8}),{key:'vinestem',wind:1,vp:'attribute float aH;',vb:'transformed+=windAt(vec3(position.x*.6,0.,position.z*.6),aH*.085);'});
+const stemFar={};
 class Stems{constructor(){this.p=[];this.n=[];this.c=[];this.h=[];this.i=[];this.k=0}
  tube(P,r0,r1,col,H,sd=5){const N=P.length,t=new V3(),x=new V3(),z=new V3(),up=new V3(.2,.1,1);for(let j=0;j<N;j++){t.copy(P[Math.min(N-1,j+1)]).sub(P[Math.max(0,j-1)]).normalize();x.crossVectors(up,t);if(x.lengthSq()<1e-4)x.set(1,0,0);x.normalize();z.crossVectors(t,x);up.copy(z);const r=lerp(r0,r1,j/(N-1));for(let i=0;i<sd;i++){const a=i/sd*6.283,c=Math.cos(a),s=Math.sin(a),nx=x.x*c+z.x*s,ny=x.y*c+z.y*s,nz=x.z*c+z.z*s;this.p.push(P[j].x+nx*r,P[j].y+ny*r,P[j].z+nz*r);this.n.push(nx,ny,nz);const v=.75+.5*Math.abs(noise2(j*.9,i));this.c.push(col[0]*v,col[1]*v,col[2]*v);this.h.push(H[j])}if(j)for(let i=0;i<sd;i++){const a=this.k+(j-1)*sd+i,b=this.k+(j-1)*sd+(i+1)%sd;this.i.push(a,b,a+sd,b,b+sd,a+sd)}}this.k+=N*sd}
- mesh(){const g=new THREE.BufferGeometry();for(const[k,a,n]of[['position',this.p,3],['normal',this.n,3],['color',this.c,3],['aH',this.h,1]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,n));g.setIndex(this.i);g.computeBoundingSphere();const m=new THREE.Mesh(g,stemMat());m.receiveShadow=true;return m}}
+ mesh(){const g=new THREE.BufferGeometry();for(const[k,a,n]of[['position',this.p,3],['normal',this.n,3],['color',this.c,3],['aH',this.h,1]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,n));g.setIndex(this.i);g.computeBoundingSphere();const m=new THREE.Mesh(g,stemFar.m||=variant(stemMat(),'D',120));m.receiveShadow=true;return m}}
 export function buildVines(scene){const r=rng(3131),geos=[0,1,2,3].map(k=>[leafGeo(k,0),leafGeo(k,1)]),chunks=[],CH=22;let total=0,metres=0;
- const Y=new V3(0,1,0),X=new V3(),Z=new V3(),M=new THREE.Matrix4(),tmp=new V3();
+ const vm=variant(vineMat(),'R',165,1300),Y=new V3(0,1,0),X=new V3(),Z=new V3(),M=new THREE.Matrix4(),tmp=new V3();
  const clear=s=>GATES().every(g=>Math.abs(g-s)>2.6);
  for(let c0=2;c0<R.L-30;c0+=CH)for(const sd of[-1,1]){const st=new Stems(),lv=[[],[],[],[]];
   const leaf=(k,p,dir,size,h,col)=>{Z.copy(dir).normalize();X.crossVectors(Y,Z);if(X.lengthSq()<.01)X.set(r()-.5,0,r()-.5);X.normalize();const yy=new V3().crossVectors(Z,X),ro=(r()-.5)*1.1;X.applyAxisAngle(Z,ro);yy.applyAxisAngle(Z,ro);M.makeBasis(X.multiplyScalar(size),yy.multiplyScalar(size),Z.clone().multiplyScalar(size)).setPosition(p);lv[k].push([M.clone(),col,h])};
@@ -37,6 +39,6 @@ export function buildVines(scene){const r=rng(3131),geos=[0,1,2,3].map(k=>[leafG
    if(r()<.75)for(let q=0;q<2+r()*3;q++){const S=s+r()*L,p=place(S,.205+(r()-.6)*rx,cy+ry+.015),a=r()*2-1,d=new V3().copy(out).multiplyScalar(r()<.7?-1:1).addScaledVector(fw,a).add(new V3(0,.45+r()*.5,0));leaf(r()<.6?2:1,p,d,.26+r()*.24,.10,col().map(v=>v*.9))}
    s+=L}
   if(!st.k)continue;const sm=st.mesh();scene.add(sm);const ch={sm,im:[],c:sm.geometry.boundingSphere.center,r:sm.geometry.boundingSphere.radius+.5};
-  lv.forEach((l,k)=>{if(!l.length)return;for(let i=l.length-1;i>0;i--){const j=r()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}const mk=lo=>{const g=geos[k][lo].clone(),h=new Float32Array(l.length);l.forEach((e,i)=>h[i]=e[2]);g.setAttribute('aH',new THREE.InstancedBufferAttribute(h,1));return g};const hi=mk(0),lw=mk(1);const im=new THREE.InstancedMesh(hi,vineMat(),l.length),cc=new THREE.Color();l.forEach((e,i)=>{im.setMatrixAt(i,e[0]);im.setColorAt(i,cc.setRGB(...e[1]))});im.computeBoundingSphere();im.receiveShadow=true;im.visible=false;scene.add(im);ch.im.push({im,hi,lw,n:l.length});total+=l.length});chunks.push(ch)}
- const update=cam=>{for(const c of chunks){const d=c.c.distanceTo(cam)-c.r;c.sm.visible=d<75;c.sm.castShadow=d<10;for(const e of c.im){e.im.visible=d<95;if(d<95){const g=d<13?e.hi:e.lw;if(e.im.geometry!==g)e.im.geometry=g;e.im.count=Math.ceil(e.n*(d<22?1:lerp(1,.45,clamp((d-22)/60))));e.im.castShadow=d<10}}}};
- return{update,total,metres}}
+  lv.forEach((l,k)=>{if(!l.length)return;for(let i=l.length-1;i>0;i--){const j=r()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}l.forEach(e=>{const q=e[0].elements;e.f=reach(165,1300,Math.hypot(q[0],q[1],q[2]),q[12],q[14])});l.sort((a,b)=>b.f-a.f);const mk=lo=>{const g=new THREE.BufferGeometry(),b0=geos[k][lo];for(const a in b0.attributes)g.setAttribute(a,b0.attributes[a]);if(b0.index)g.setIndex(b0.index);const h=new Float32Array(l.length);l.forEach((e,i)=>h[i]=e[2]);aH=aH||new THREE.InstancedBufferAttribute(h,1);g.setAttribute('aH',aH);return g};let aH=null;const hi=mk(0),lw=mk(1);const im=new THREE.InstancedMesh(hi,vm,l.length),cc=new THREE.Color();l.forEach((e,i)=>{im.setMatrixAt(i,e[0]);im.setColorAt(i,cc.setRGB(...e[1]))});im.computeBoundingSphere();im.receiveShadow=true;im.visible=false;scene.add(im);ch.im.push({im,hi,lw,f:l.map(e=>e.f)});total+=l.length});chunks.push(ch)}
+ const register=st=>{for(const c of chunks){st.add(c.sm,120,d=>{c.sm.castShadow=d<48});for(const e of c.im)st.add(e.im,e.f[0],d=>{const g=d<17?e.hi:e.lw;if(e.im.geometry!==g)e.im.geometry=g;e.im.count=prefix(e.f,d);e.im.castShadow=d<48},[e.hi,e.lw])}};
+ return{register,total,metres}}
