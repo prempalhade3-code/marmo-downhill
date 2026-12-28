@@ -23,7 +23,7 @@ export const SEGS=[
  {name:'Lake terrace',len:58,r:0,slope:0,hw:7,kind:'land',rail:[1,1]},
 ];
 function box(a,n){const N=a.length,o=new Float32Array(N);let s=0;const P=i=>a[clamp(i,0,N-1)];for(let i=-n;i<=n;i++)s+=P(i);for(let i=0;i<N;i++){o[i]=s/(2*n+1);s+=P(i+n+1)-P(i-n)}return o}
-export const R={};
+export const R={},REST=[];
 export function buildRoute(){
  const L=SEGS.reduce((a,s)=>a+s.len,0),N=Math.floor(L/DS)+1;
  let k=new Float32Array(N),sl=new Float32Array(N),hw=new Float32Array(N);const seg=new Uint8Array(N),railL=new Uint8Array(N),railR=new Uint8Array(N);
@@ -31,6 +31,14 @@ export function buildRoute(){
    const r=g.r2?lerp(g.r,g.r2,t):g.r;k[i]=r?1/r:0;sl[i]=g.slope;hw[i]=g.hw;
    const pat=v=>v===4?((i*DS-s0)%84<50?1:0):v;railL[i]=pat(g.rail[0]);railR[i]=pat(g.rail[1])}s0=g.s1});
  k=box(k,9);k=box(k,7);sl=box(sl,17);sl=box(sl,12);hw=box(hw,12);
+ // An old path wanders. A sideways drift is laid over each stretch and fades out at both ends, so every
+ // section still finishes where it always did and the overall layout is untouched.
+ {const add=new Float32Array(N);SEGS.forEach((g,gi)=>{if(g.kind==='pillar'||g.slope===0||g.len<58)return;const long=g.len>180,A=g.kind==='via'?2.7:long?2.5:g.len<66?1.7:2.6,lam=g.kind==='via'?82:long?92:g.len<66?62:78,ph=gi*1.7,i0=Math.ceil(g.s0/DS),i1=Math.min(N-1,Math.floor(g.s1/DS));
+   const o=i=>{const t=clamp((i*DS-g.s0)/g.len),u=(i*DS-g.s0),e=Math.min(.34,34/g.len),q=x=>x*x*x*(x*(x*6-15)+10),w=q(clamp(t/e))*q(clamp((1-t)/e));return A*w*(Math.sin(u/lam*6.2832+ph)+.42*Math.sin(u/lam*6.2832*1.73+ph*2.3))};
+   for(let i=i0;i<=i1;i++)add[i]+=(o(i+1)-2*o(i)+o(i-1))/(DS*DS)});const ad=box(box(add,6),6);for(let i=0;i<N;i++)k[i]+=ad[i]}
+ // resting places, and flights laid by hand to whatever pitch the ground offered
+ for(const[n,t,w]of[['The great wrap',.17,1.9],['The great wrap',.52,2.3],['The great wrap',.84,1.8],['Forest curves',.55,1.5],['Lake arc',.38,2.1]]){const g=SEGS.find(q=>q.name===n),c=g.s0+g.len*t;REST.push(c);for(let i=0;i<N;i++){const d=(i*DS-c)/8.5,e=Math.exp(-d*d*d*d);hw[i]+=w*Math.exp(-d*d);sl[i]*=1-.72*e}}
+ for(let i=0;i<N;i++){const s=i*DS,g=SEGS[seg[i]];if(g.slope>0)sl[i]*=1+.17*Math.sin(s/7.3)+.12*Math.sin(s/17.1+2)}
  for(let i=0;i<16/DS;i++)sl[i]=0;for(let i=N-1;i>N-44/DS;i--)sl[i]=0;
  const x=new Float32Array(N),y=new Float32Array(N),z=new Float32Array(N),h=new Float32Array(N);let H=0,X=0,Z=0,Y=0;
  for(let i=0;i<N;i++){x[i]=X;y[i]=Y;z[i]=Z;h[i]=H;const hm=H+k[i]*DS/2;X+=Math.cos(hm)*DS;Z+=Math.sin(hm)*DS;H+=k[i]*DS;Y-=sl[i]*DS}
