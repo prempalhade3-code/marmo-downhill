@@ -1,6 +1,6 @@
 // Compact heightfield (1.4 km) sculpted around the route. Same grid is rendered and collided with.
 import {clamp,lerp,smooth,fbm2,ridge2,noise2,noise3,fbm3} from './util.js';
-import {R,DS,SEGS} from './route.js';
+import {R,DS,SEGS,at} from './route.js';
 export const T={S:1440,n:721,cell:2,lake:{x:0,z:0,r:60},pillars:[],peaks:[]};
 export function layout(){
  const seg=n=>SEGS.find(s=>s.name===n),i=s=>Math.min(R.N-1,Math.round(s/DS));
@@ -46,7 +46,7 @@ export async function buildTerrain(tick){
  buildNear();const n=T.n,H=T.H=new Float32Array(n*n),o=-T.S/2;const D=T.D=new Float32Array(n*n),Y=T.Y=new Float32Array(n*n);
  for(let j=0;j<n;j++){for(let i=0;i<n;i++){H[j*n+i]=height(o+i*T.cell,o+j*T.cell);D[j*n+i]=lastD;Y[j*n+i]=lastY}if(j%24===0)await tick(j/n)}
  for(let k=0;k<2;k++){const S=H.slice();for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const q=j*n+i,w=.8*smooth(2.4,5,D[q]);if(w>0)H[q]=lerp(S[q],(S[q-1]+S[q+1]+S[q-n]+S[q+n])*.17+(S[q-n-1]+S[q-n+1]+S[q+n-1]+S[q+n+1])*.08,w)}}
- plan();bakeLight()}
+ plan();sculpt();bakeLight()}
 export const SUN=(()=>{const v=[.10,.64,-.76],l=Math.hypot(...v);return v.map(a=>a/l)})();
 // Shadow-height map: anything below sh[x,z] is in the shade of a mountain. Plus wide-radius ambient occlusion.
 function bakeLight(){const n=T.n,H=new Float32Array(T.H),o=-T.S/2,c=T.cell;
@@ -78,5 +78,16 @@ T.cross=[];
 function plan(){const c=[];for(let s=60;s<R.L-70;s+=4){const j=Math.round(s/DS);if(!landKind(j)||R.sl[j]<.1)continue;const h=R.h[j],w=R.hw[j],p=l=>hAt(R.x[j]-Math.sin(h)*l,R.z[j]+Math.cos(h)*l)-R.y[j];
   for(const sd of[-1,1]){const up=Math.min(p(sd*(w+7)),9)+Math.min(p(sd*(w+16)),16)*.6,dn=Math.max(p(-sd*(w+8)),-9);if(up<5||dn>-1.2)continue;c.push([up-dn*.8,s,sd])}}
  c.sort((a,b)=>b[0]-a[0]);const n=[];for(const[q,s,sd]of c){if(n.length>=7)break;if(n.every(o=>Math.abs(o.s-s)>120))n.push({s,side:sd})}
- n.sort((a,b)=>a.s-b.s);n.forEach((o,i)=>{o.len=i%3===1?34:13+i%2*4;o.e0=i%3===1?.62:.04;o.w=.75+.25*(i%3);const fix=(s,l)=>{for(let k=-5;k<=5;k++){const i=clamp(Math.round(s/DS)+k,0,R.N-1),A=l<0?R.railL:R.railR;if(A[i]===2)A[i]=1}};fix(o.s,o.side);fix(o.s+o.len,-o.side)});T.cross=n}
+ n.sort((a,b)=>a.s-b.s);n.forEach((o,i)=>{o.len=i%3===1?34:13+i%2*4;o.e0=i%3===1?.62:.04;o.w=.75+.25*(i%3);const fix=(s,l)=>{for(let k=-5;k<=5;k++){const i=clamp(Math.round(s/DS)+k,0,R.N-1),A=l<0?R.railL:R.railR;if(A[i]===2)A[i]=1}};fix(o.s,o.side);fix(o.s+o.len,-o.side)});n.forEach(o=>{o.hw=at(R.hw,o.s+o.len*.5);o.wm=1.35});
+ const H=n.find(o=>Math.abs(o.s-1616)<30)||n[n.length-3];if(H){H.wm=3.0;H.len=30;H.e0=.30;H.hw=at(R.hw,H.s+15);T.hero=H;for(let s=H.s-4.5;s<H.s+7;s+=DS)(H.side<0?R.railL:R.railR)[Math.round(s/DS)]=0;for(let s=H.s+H.len-6;s<H.s+H.len+5;s+=DS)(H.side<0?R.railR:R.railL)[Math.round(s/DS)]=0}T.cross=n}
+// the great cascade needs a cliff to come down: three rock shelves above the crossing, a plunge below it
+export const TIER=[[3.2,.15],[8.5,.5],[10.2,9.5],[14.5,10.2],[16.6,23.5],[21,24.4],[23.6,35],[60,40]];
+export const tierY=b=>{for(let i=1;i<TIER.length;i++)if(b<TIER[i][0]){const a=TIER[i-1],c=TIER[i];return lerp(a[1],c[1],smooth(a[0],c[0],b))}return 40};
+// the fall that faces the finish: a two-step cliff under the viaduct
+const FT=[[-6,-6],[.5,-2.2],[3.6,13],[8.2,14.1],[11.4,41.6],[18,42.6],[27,46]],finY=b=>{for(let i=1;i<FT.length;i++)if(b<FT[i][0]){const a=FT[i-1],c=FT[i];return lerp(a[1],c[1],smooth(a[0],c[0],b))}return 46};
+export function placeFinale(){const j=Math.round((R.L-20)/DS),a=3.325,d=99;T.fin={x:R.x[j]+Math.cos(a)*d,z:R.z[j]+Math.sin(a)*d,a}}
+function sculptFin(){const e=T.fin,n=T.n,o=-T.S/2,c=Math.cos(e.a),s=Math.sin(e.a);for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=o+i*T.cell-e.x,z=o+j*T.cell-e.z;if(x*x+z*z>2500)continue;const b=x*c+z*s,a=-x*s+z*c,q=j*n+i,nx=fbm2(x*.08+7,z*.08,4),g=Math.pow(Math.max(0,1-Math.abs(a)/12),.6),k=smooth(29,14,Math.abs(a+nx*8))*smooth(33,24,b)*smooth(-13,-5,b)*smooth(9,14,T.D[q]);if(k>0)T.H[q]=lerp(T.H[q],finY(b+nx*3*(1-g))+(1-g)*(1+nx*5)*smooth(1,8,b),k)}}
+function sculpt(){placeFinale();sculptFin();const H=T.hero;if(!H)return;const s=H.s+1,h=at(R.h,s),X=at(R.x,s),Z=at(R.z,s),Y=at(R.y,s),w=at(R.hw,s),n=T.n,o=-T.S/2;
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=o+i*T.cell-X,z=o+j*T.cell-Z;if(x*x+z*z>7000)continue;const a=x*Math.cos(h)+z*Math.sin(h),b=(-x*Math.sin(h)+z*Math.cos(h))*H.side-w,q=j*n+i;if(b>2.4){const nx=fbm2(x*.09+3,z*.09,4),k=smooth(27,13,Math.abs(a+nx*7))*smooth(62,40,b)*(T.Y[q]>Y+15?smooth(1.5,9,T.D[q]):1),g=Math.pow(Math.max(0,1-Math.abs(a)/7),.7);T.H[q]=lerp(T.H[q],Y+tierY(b+nx*2.2*(1-g))+(1-g)*(1.2+nx*4)*smooth(3,9,b),k)}}
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=o+i*T.cell,z=o+j*T.cell;const s2=H.s+H.len,h2=at(R.h,s2),X2=x-at(R.x,s2),Z2=z-at(R.z,s2);if(X2*X2+Z2*Z2>1600)continue;const a=X2*Math.cos(h2)+Z2*Math.sin(h2),b=-(-X2*Math.sin(h2)+Z2*Math.cos(h2))*H.side-at(R.hw,s2),q=j*n+i;if(b>.8)T.H[q]-=smooth(11,3,Math.abs(a))*smooth(.8,5,b)*smooth(30,16,b)*11}}
 export const wetAt=s=>{let w=0;for(const c of T.cross)w=Math.max(w,smooth(c.s-6,c.s,s)*smooth(c.s+c.len+16,c.s+c.len,s));return w};
