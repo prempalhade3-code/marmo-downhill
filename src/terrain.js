@@ -46,7 +46,7 @@ export async function buildTerrain(tick){
  buildNear();const n=T.n,H=T.H=new Float32Array(n*n),o=-T.S/2;const D=T.D=new Float32Array(n*n),Y=T.Y=new Float32Array(n*n);
  for(let j=0;j<n;j++){for(let i=0;i<n;i++){H[j*n+i]=height(o+i*T.cell,o+j*T.cell);D[j*n+i]=lastD;Y[j*n+i]=lastY}if(j%24===0)await tick(j/n)}
  for(let k=0;k<2;k++){const S=H.slice();for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const q=j*n+i,w=.8*smooth(2.4,5,D[q]);if(w>0)H[q]=lerp(S[q],(S[q-1]+S[q+1]+S[q-n]+S[q+n])*.17+(S[q-n-1]+S[q-n+1]+S[q+n-1]+S[q+n+1])*.08,w)}}
- bakeLight()}
+ plan();bakeLight()}
 export const SUN=(()=>{const v=[.10,.64,-.76],l=Math.hypot(...v);return v.map(a=>a/l)})();
 // Shadow-height map: anything below sh[x,z] is in the shade of a mountain. Plus wide-radius ambient occlusion.
 function bakeLight(){const n=T.n,H=new Float32Array(T.H),o=-T.S/2,c=T.cell;
@@ -72,3 +72,11 @@ export function pillarW(p,a,y){let r=pillarR(p,a,y);if(p.route){const j0=p._lv||
 function levels(p){const s=SEGS.find(s=>s.kind==='pillar'),i0=Math.round(s.s0/DS),i1=Math.round(s.s1/DS),turn=[];let last=null,acc=0,cur=[];const out=[];
  for(let i=i0;i<i1;i++){const a=Math.atan2(R.z[i]-p.z,R.x[i]-p.x);cur.push([a,R.y[i]]);if(last!==null){let d=a-last;if(d>Math.PI)d-=6.283185;if(d<-Math.PI)d+=6.283185;acc+=Math.abs(d);if(acc>6.2){out.push(cur);cur=[];acc=0}}last=a}out.push(cur);
  return out.map(c=>{const t=new Float32Array(360).fill(NaN);for(const[a,y]of c)t[((a*57.29578+720)%360)|0]=y;for(let k=0;k<2;k++)for(let i=0;i<360;i++)if(isNaN(t[i])&&!isNaN(t[(i+359)%360]))if(!isNaN(t[(i+1)%360])||!isNaN(t[(i+2)%360]))t[i]=t[(i+359)%360];return a=>{const v=t[((a*57.29578+720)%360)|0];return isNaN(v)?null:v}})}
+
+// Where mountain water reaches the stairs: uphill bank on one side, a drop on the other, well spread out.
+T.cross=[];
+function plan(){const c=[];for(let s=60;s<R.L-70;s+=4){const j=Math.round(s/DS);if(!landKind(j)||R.sl[j]<.1)continue;const h=R.h[j],w=R.hw[j],p=l=>hAt(R.x[j]-Math.sin(h)*l,R.z[j]+Math.cos(h)*l)-R.y[j];
+  for(const sd of[-1,1]){const up=Math.min(p(sd*(w+7)),9)+Math.min(p(sd*(w+16)),16)*.6,dn=Math.max(p(-sd*(w+8)),-9);if(up<5||dn>-1.2)continue;c.push([up-dn*.8,s,sd])}}
+ c.sort((a,b)=>b[0]-a[0]);const n=[];for(const[q,s,sd]of c){if(n.length>=7)break;if(n.every(o=>Math.abs(o.s-s)>120))n.push({s,side:sd})}
+ n.sort((a,b)=>a.s-b.s);n.forEach((o,i)=>{o.len=i%3===1?34:13+i%2*4;o.e0=i%3===1?.62:.04;o.w=.75+.25*(i%3);const fix=(s,l)=>{for(let k=-5;k<=5;k++){const i=clamp(Math.round(s/DS)+k,0,R.N-1),A=l<0?R.railL:R.railR;if(A[i]===2)A[i]=1}};fix(o.s,o.side);fix(o.s+o.len,-o.side)});T.cross=n}
+export const wetAt=s=>{let w=0;for(const c of T.cross)w=Math.max(w,smooth(c.s-6,c.s,s)*smooth(c.s+c.len+16,c.s+c.len,s));return w};
