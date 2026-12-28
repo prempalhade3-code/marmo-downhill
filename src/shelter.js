@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {clamp,lerp,smooth,rng,noise2} from './util.js';
 import {R,DS,at,pointAt,SEGS,query} from './route.js';
 import {T,hAt,grad,dAt,wetAt} from './terrain.js';
-import {patch} from './gfx.js';
+import {patch,variant} from './gfx.js';
 import {GATES,GR} from './ground.js';
 const V3=THREE.Vector3,V=(x,y,z)=>new V3(x,y,z);
 class Timber{constructor(r){this.r=r;this.p=[];this.n=[];this.c=[];this.g=[]}
@@ -77,7 +77,7 @@ export function buildShelters(scene,G){const r=rng(4242),B=new Timber(r),clear=[
  const look=[];for(const g of big){if(look.length>1||houses.some(h=>h.g===g))continue;const Y=at(R.y,g.s)+5.6,a=up(g.s,g);deckRound(g,Y,a,2.7,1.8);look.push(g.s);const c=g.atY(Y),l=a+(g.sd>0?-1:1)*1.1,x=c.x+Math.cos(l)*(rad(g,Y-g.h0)+1.95),z=c.z+Math.sin(l)*(rad(g,Y-g.h0)+1.95);if(dAt(x,z)>.8)ladder(V(x+Math.cos(l)*.6,hAt(x+Math.cos(l)*.6,z+Math.sin(l)*.6)-.1,z+Math.sin(l)*.6),V(x,Y+.5,z))}
  const m=new THREE.Mesh(B.geo(),timberMat());
  // one mesh per neighbourhood keeps the culling honest
- const P=m.geometry.attributes.position,cells=new Map();for(let i=0;i<P.count;i+=3){const k=Math.floor(P.getX(i)/60)+'|'+Math.floor(P.getZ(i)/60);(cells.get(k)||cells.set(k,[]).get(k)).push(i)}const parts=[];
- for(const l of cells.values()){const g=new THREE.BufferGeometry();for(const n of['position','normal','color','aG']){const s=m.geometry.attributes[n].array,a=new Float32Array(l.length*9);l.forEach((i,j)=>a.set(s.subarray(i*3,i*3+9),j*9));g.setAttribute(n,new THREE.BufferAttribute(a,3))}g.computeBoundingSphere();const q=new THREE.Mesh(g,m.material);q.castShadow=q.receiveShadow=true;scene.add(q);parts.push(q)}
- const update=cam=>{for(const q of parts)q.visible=q.geometry.boundingSphere.center.distanceTo(cam)-q.geometry.boundingSphere.radius<230};
- return{houses,cabins,look,clear,update,tris:P.count/3}}
+ const P=m.geometry.attributes.position,cells=new Map();for(let i=0;i<P.count;i+=3){const k=Math.floor(P.getX(i)/60)+'|'+Math.floor(P.getZ(i)/60);(cells.get(k)||cells.set(k,[]).get(k)).push(i)}const parts=[],far=variant(m.material,'D',900);
+ for(const l of cells.values()){const g=new THREE.BufferGeometry();for(const n of['position','normal','color','aG']){const s=m.geometry.attributes[n].array,a=new Float32Array(l.length*9);l.forEach((i,j)=>a.set(s.subarray(i*3,i*3+9),j*9));g.setAttribute(n,new THREE.BufferAttribute(a,3))}g.computeBoundingSphere();const q=new THREE.Mesh(g,far);q.castShadow=q.receiveShadow=true;scene.add(q);parts.push(q)}
+ const register=st=>{for(const q of parts)st.add(q,900)};
+ return{houses,cabins,look,clear,register,tris:P.count/3}}
