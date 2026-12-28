@@ -21,7 +21,8 @@ export const WIND=`
 uniform float uTime;uniform float uWind;uniform vec2 uWd;
 vec3 windAt(vec3 w,float k){float g=sin(w.x*.045+w.z*.03+uTime*.9)*.5+.5;g=.35+g*g*.9;return vec3(sin(uTime*1.7+w.x*.32+w.z*.21)+.55*sin(uTime*3.9+w.x*.9),.25*sin(uTime*2.3+w.z*.7),cos(uTime*1.4+w.z*.29)*.7+.4*sin(uTime*4.6+w.z*1.1))*g*k*uWind+vec3(uWd.x,-.10*length(uWd),uWd.y)*.13*g*k;}`;
 // opts: vp/vb(GLSL vertex pars/body after begin_vertex) fp, color, rough, normal, post(after lights), key
-export function patch(m,o={}){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,o.u||{});
+const OPT=new WeakMap();
+export function patch(m,o={}){OPT.set(m,o);m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,o.u||{});
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;\n'+(o.wind?WIND:'')+(o.vp||''))
    .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.vb||''))
    .replace('#include <project_vertex>','#include <project_vertex>\nvWP=transpose(mat3(viewMatrix))*mvPosition.xyz+cameraPosition;\n#ifndef FLAT_SHADED\nvWN=transpose(mat3(viewMatrix))*transformedNormal;\n#endif\n'+(o.ve||''));
@@ -36,6 +37,21 @@ export function patch(m,o={}){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,o
    if(uBm.w>.01){float bd=length(vWP-uBm.xyz);if(bd<1.6)reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.84,.6)*1.25*uBm.w*smoothstep(1.6,1.,bd)*max(dot(normalize(vNormal),normalize(mat3(viewMatrix)*SUND)),0.);}
    ${o.post||''}}`);
  };m.customProgramCacheKey=()=>o.key||JSON.stringify([o.vp,o.vb,o.fp,o.color,o.rough,o.normal,o.post,o.wind,o.time]);return m}
+// ---- distance behaviour. Nothing is switched on or off while it has a visible size:
+// R: every instance shrinks to nothing over the last third of its own range (range follows its size on screen, spread per instance)
+// D: merged geometry thins out pixel by pixel far away.  T: two detail levels share the pixels of a tree while one hands over to the other.
+// B: cards leave a bush one by one with distance while the remaining ones widen.
+// leaf-sized clumps, fixed to the plant itself, so a hand-over has no screen pattern
+export const CLUMP='fract(sin(dot(floor(vLP*CS+.5),vec3(12.9898,78.233,37.719)))*43758.5453)';
+export const reach=(far,px,sc,x,z)=>{const h=x*.37+z*.71;return Math.min(far,px*sc)*(.62+.38*(h-Math.floor(h)))};
+export function variant(m,kind,a,b=0,c=0,d=0){const o=OPT.get(m)||{},n={...o,u:{...o.u,uR:{value:new THREE.Vector4(a,b,c,d)}}};if(o.key)n.key=o.key+kind;const k=x=>kind.includes(x);
+ if(k('R')||k('T')||k('B'))n.vp=(o.vp||'')+'uniform vec4 uR;'+(k('T')?'varying float vD;varying vec3 vLP;':'')+(k('B')?'attribute vec4 aK;':'');
+ if(k('B'))n.vb=`{float D=distance(instanceMatrix[3].xyz,cameraPosition),f=clamp(pow(12./max(D,12.),1.1),.07,1.),g=1.-smoothstep(f,f*1.25+.004,aK.w);transformed=aK.xyz+(transformed-aK.xyz)*g*min(pow(f,-.4),2.1);}`+(o.vb||'');
+ if(k('R'))n.vb=(n.vb||o.vb||'')+`
+{vec3 io=instanceMatrix[3].xyz;float fr=min(uR.x,uR.y*length(instanceMatrix[0].xyz))*(.62+.38*fract(io.x*.37+io.z*.71));transformed*=1.-smoothstep(.66,1.,distance(io,cameraPosition)/fr);}`;
+ if(k('T')){n.vb=(o.vb||'')+'\nvD=distance(instanceMatrix[3].xyz,cameraPosition);vLP=position;if(vD<uR.x||vD>uR.w)transformed*=0.;';n.fp=(o.fp||'')+'uniform vec4 uR;varying float vD;varying vec3 vLP;\n#define CS 2.7\n';n.color=`{float ig=${CLUMP};if(ig>=smoothstep(uR.x,uR.y,vD)||ig<smoothstep(uR.z,uR.w,vD))discard;}`+(o.color||'')}
+ if(k('D')){n.vp=(o.vp||'')+'varying vec3 vLP;';n.vb=(o.vb||'')+'\nvLP=position;\n';n.fp=(o.fp||'')+'uniform vec4 uR;varying vec3 vLP;\n#define CS 2.1\n';n.color=`{float e=length(vWP-cameraPosition)/uR.x;if(e>.6&&${CLUMP}<smoothstep(.6,1.,e))discard;}`+(o.color||'')}
+ return patch(m.clone(),n)}
 // ---------- GPU baking ----------
 const NOISE=`
 vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
@@ -124,8 +140,8 @@ export class Post{constructor(r){this.r=r;this.k=1;const mk=(f,u)=>new THREE.Sha
   // Low mist, marched against the scene depth and lit by the same sun: mountain shade, canopy gaps, and the real shadow map up close
   this.vol=mk(`uniform sampler2D dT,uLM,uRock;uniform sampler2DShadow sm;uniform mat4 pi,cw,smM;uniform vec3 cp;uniform float uTime,hasS,mk;uniform vec4 mA[3];uniform vec4 uTod;${FOG}
   void main(){float z=texture2D(dT,vUv).r;vec4 v=pi*vec4(vUv*2.-1.,z*2.-1.,1.);v.xyz/=v.w;vec3 rd=(cw*vec4(v.xyz,0.)).xyz;float D=length(rd);rd/=D;D=z>.99999?760.:min(D,760.);
-   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float s=max(dot(rd,SUND),0.);float ph=.34+.55*pow(s,3.)+1.5*pow(s,14.);vec3 L=vec3(0.);float T=1.,pt=0.;const float N=18.;float an=(degrees(acos(clamp(-dot(rd,SUND),-1.,1.)))-39.6)/3.2;vec3 rb=clamp(vec3(1.-abs(an-.86)*3.6,1.-abs(an-.56)*3.4,1.-abs(an-.24)*3.4),0.,1.);rb.r+=.35*clamp(1.-abs(an-.08)*7.,0.,1.);
-   for(float i=0.;i<N;i++){float t1=(i+1.)/N,t=(i+j)/N;t1=D*t1*t1*(.35+.65*t1);t=D*t*t*(.35+.65*t);float dt=t1-pt;pt=t1;vec3 p=cp+rd*t;vec4 lm=texture2D(uLM,p.xz/1440.+.5);float h=max(p.y-max(lm.b,0.),0.);
+   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float s=max(dot(rd,SUND),0.);float ph=.34+.55*pow(s,3.)+1.5*pow(s,14.);vec3 L=vec3(0.);float T=1.,pt=0.;const float N=13.;float an=(degrees(acos(clamp(-dot(rd,SUND),-1.,1.)))-39.6)/3.2;vec3 rb=clamp(vec3(1.-abs(an-.86)*3.6,1.-abs(an-.56)*3.4,1.-abs(an-.24)*3.4),0.,1.);rb.r+=.35*clamp(1.-abs(an-.08)*7.,0.,1.);
+   for(float i=0.;i<N;i++){if(T<.02)break;float t1=(i+1.)/N,t=(i+j)/N;t1=D*t1*t1*(.35+.65*t1);t=D*t*t*(.35+.65*t);float dt=t1-pt;pt=t1;vec3 p=cp+rd*t;vec4 lm=texture2D(uLM,p.xz/1440.+.5);float h=max(p.y-max(lm.b,0.),0.);
     float n=texture2D(uRock,p.xz*.0031+vec2(uTime*.0007,0.)).a*.65+texture2D(uRock,p.xz*.0127-vec2(uTime*.0013,uTime*.0006)+p.y*.004).a*.35;float bank=smoothstep(.40,.62,n);
     float d=exp(-h*.15)*bank*.0125*(.45+.9*lm.a)+lm.a*exp(-h*.06)*.0034+exp(-h*.035)*smoothstep(.36,.66,n)*.0022+exp(-max(p.y,0.)*.024)*.0010+.00007;d*=smoothstep(2.,16.,t)*mk;float mm=0.;for(int q=0;q<3;q++){vec3 e=(p-mA[q].xyz)/mA[q].w;e.y*=.8;mm+=exp(-dot(e,e)*2.2);}d+=mm*(.016+.022*n)*smoothstep(3.,14.,t);
     float lit=smoothstep(lm.r-6.,lm.r+12.,p.y);float up=max(15.-h,0.);vec2 q=(p.xz+SUND.xz/SUND.y*up);float cv=texture2D(uLM,q/1440.+.5).a*step(.01,up);vec2 e=q*.105;float ck=smoothstep(.50,.66,texture2D(uRock,e*.19).a*.6+texture2D(uRock,e*.61+.3).a*.4);lit*=mix(1.,ck*1.5,cv);
@@ -133,7 +149,7 @@ export class Post{constructor(r){this.r=r;this.k=1;const mk=(f,u)=>new THREE.Sha
     float a=1.-exp(-d*dt);L+=T*a*(rb*min(mm,1.)*1.5*(.35+.65*lit)*(1.-uTod.w)+vec3(1.,.86,.62)*uTod.rgb*2.6*ph*lit*(1.-.8*uTod.w)+mix(vec3(.40,.50,.50),vec3(.34,.46,.36),lm.a)*mix(.55,1.,lm.g));T*=1.-a;}
    gl_FragColor=vec4(L,1.-T);}`,{dT:{value:null},uLM:U.uLM,uRock:U.uRock,uTime:U.uTime,sm:{value:null},pi:{value:new THREE.Matrix4()},cw:{value:new THREE.Matrix4()},smM:{value:new THREE.Matrix4()},cp:{value:new THREE.Vector3()},hasS:{value:0},mk:{value:1},uTod:U.uTod,mA:{value:[new THREE.Vector4(0,-999,0,1),new THREE.Vector4(0,-999,0,1),new THREE.Vector4(0,-999,0,1)]}});
   this.volOn=true;this.l=[]}
- size(w,h){this.main?.dispose();this.vt?.dispose();this.vt=new THREE.WebGLRenderTarget(Math.max(2,w/3|0),Math.max(2,h/3|0),{type:THREE.HalfFloatType,depthBuffer:false});this.l.forEach(x=>x.dispose());this.main=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:4,depthTexture:new THREE.DepthTexture(w,h)});this.l=[];for(let i=0;i<6;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);this.l.push(new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false}))}}
+ size(w,h){this.main?.dispose();this.vt?.dispose();this.vt=new THREE.WebGLRenderTarget(Math.max(2,w/3|0),Math.max(2,h/3|0),{type:THREE.HalfFloatType,depthBuffer:false});this.l.forEach(x=>x.dispose());this.main=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:this.ms??4,depthTexture:new THREE.DepthTexture(w,h)});this.l=[];for(let i=0;i<6;i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);this.l.push(new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false}))}}
  render(scene,cam,sp,t){const r=this.r,l=this.l,m=this.main;r.setRenderTarget(m);r.render(scene,cam);r.autoClear=false;const info={...r.info.render};this.info=info;
   {const u=this.vol.uniforms,s=this.sun?.shadow;u.dT.value=m.depthTexture;u.pi.value.copy(cam.projectionMatrixInverse);u.cw.value.copy(cam.matrixWorld);u.cp.value.copy(cam.position);const dt=s?.map?.depthTexture;u.sm.value=dt||(this.noS||=(()=>{const t=new THREE.DepthTexture(1,1);t.compareFunction=THREE.LessEqualCompare;return t})());u.hasS.value=dt?1:0;if(dt)u.smM.value.copy(s.matrix);run(r,this.vol,this.vt)}
   let src=m;for(let i=0;i<l.length;i++){this.down.uniforms.t.value=src.texture;this.down.uniforms.p.value.set(1/src.width,1/src.height);this.down.uniforms.th.value=i?0:1.15;run(r,this.down,l[i]);src=l[i]}
